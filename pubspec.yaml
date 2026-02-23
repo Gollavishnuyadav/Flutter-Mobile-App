@@ -1,3 +1,34 @@
+#name: my_first_flutter_app
+#description: "A new Flutter project."
+#publish_to: 'none'
+#
+#version: 1.0.0+1
+#
+#environment:
+#  sdk: ">=3.0.0 <4.0.0"
+#
+#dependencies:
+#  intl: ^0.18.1
+#  flutter:
+#    sdk: flutter
+#
+#  cupertino_icons: ^1.0.8
+#  flutter_appauth: ^6.0.0
+#  http: ^1.2.0
+#  flutter_secure_storage: ^9.0.0
+#  provider: ^6.0.0
+#
+#dev_dependencies:
+#  flutter_test:
+#    sdk: flutter
+#  flutter_lints: ^6.0.0
+#
+#flutter:
+#  uses-material-design: true
+#
+#  assets:
+#    - assets/Home_Logo.png
+#    - assets/Katproflutter.png
 name: my_first_flutter_app
 description: "A new Flutter project."
 publish_to: 'none'
@@ -8,9 +39,9 @@ environment:
   sdk: ">=3.0.0 <4.0.0"
 
 dependencies:
+  intl: ^0.18.1
   flutter:
     sdk: flutter
-
   cupertino_icons: ^1.0.8
   flutter_appauth: ^6.0.0
   http: ^1.2.0
@@ -21,9 +52,16 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/Home_Logo.png"
+  min_sdk_android: 21
 
 flutter:
   uses-material-design: true
-
-assets:
-  - assets/Katproflutter.png
+  assets:
+    - assets/Home_Logo.png
+    - assets/Katproflutter.png

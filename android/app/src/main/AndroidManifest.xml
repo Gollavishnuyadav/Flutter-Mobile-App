@@ -5,7 +5,7 @@
     <application
         android:label="my_first_flutter_app"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/launcher_icon">
 
         <!-- THIS IS THE FIX: launchMode="singleTask" -->
         <activity

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
+import '../widgets/digital_coaching_card.dart';
+import '../screens/sharepoint_list_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -12,8 +14,11 @@ class HomeScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        leading:Image.network('https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR9VYuOKHE-2ErHhWJvmyhho1C21DiOg2Rv-z71YuU5TUNnH8RR93WiwPLSa-hiqMWqnFQ&usqp=CAU'),
-        title: const Text('Hom'),
+        centerTitle: true,
+        title: const Text(
+          'Home',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -23,25 +28,104 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Center(
+      body: SingleChildScrollView(
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Welcome!',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            // 🔹 Banner Image
+            SizedBox(
+              width: double.infinity,
+              height: 180,
+              child: Image.asset(
+                'assets/Home_Logo.png',
+                fit: BoxFit.contain,
+                ),
+              ),
+              //'https://cokeflorida.com/wp-content/uploads/2023/07/coke-fl-logo-1.png', // Placeholder image
+            const SizedBox(height: 24),
+
+
+
+            // 🔹 Digital Coaching Tool Title
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16.0),
+              child: Text(
+                'Digital Coaching Tool',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
+
             const SizedBox(height: 16),
-            if (user != null)
-              Text(
-                user['displayName'] ?? 'User',
-                style: const TextStyle(fontSize: 20),
+
+            // 🔹 Digital Coaching Card
+            const DigitalCoachingCard(),
+
+            const SizedBox(height: 32),
+            // 🔹 Welcome Section
+            Center(
+              child: Column(
+                children: [
+                  const Text(
+                    'Welcome!',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  if (user != null)
+                    Text(
+                      user['displayName'] ?? 'User',
+                      style: const TextStyle(fontSize: 20),
+                    ),
+
+                  if (user != null && user['mail'] != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        user['mail'],
+                        style: const TextStyle(
+                          fontSize: 16,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-            if (user != null && user['mail'] != null)
-              Text(
-                user['mail'],
-                style: const TextStyle(fontSize: 16, color: Colors.grey),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: ElevatedButton.icon(
+                icon: const Icon(Icons.list),
+                label: const Text('View SharePoint Data'),
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 48),
+                ),
+                onPressed: () {
+                  final token = authService.accessToken;
+
+                  if (token == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Access token not available')),
+                    );
+                    return;
+                  }
+
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SharePointListScreen(
+                        accessToken: token,
+                      ),
+                    ),
+                  );
+                },
               ),
+            ),
           ],
         ),
       ),

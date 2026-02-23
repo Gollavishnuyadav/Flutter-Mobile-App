@@ -23,11 +23,13 @@ class AuthService with ChangeNotifier {
     'email',
     'offline_access', // Required for refresh token
     'User.Read',
+    'Sites.Read.All' // Scope for SharePoint
   ];
 
   // State
   bool _isLoggedIn = false;
   Map<String, dynamic>? _userProfile;
+  String? accessToken; // Publicly accessible access token
 
   bool get isLoggedIn => _isLoggedIn;
   Map<String, dynamic>? get userProfile => _userProfile;
@@ -89,7 +91,7 @@ class AuthService with ChangeNotifier {
       // Best-effort attempt to end session on the server.
       try {
         await _appAuth.endSession(EndSessionRequest(
-          idTokenHint: null, // Usually retrieved from the initial auth result
+          idTokenHint: null, 
           postLogoutRedirectUrl: _redirectUrl,
         ));
       } catch (e) {
@@ -100,10 +102,10 @@ class AuthService with ChangeNotifier {
     await _clearTokens();
     _isLoggedIn = false;
     _userProfile = null;
+    accessToken = null; // Clear access token on logout
     notifyListeners();
   }
 
-  // THIS IS THE FIX: The parameter is now TokenResponse
   Future<void> _processAuthResult(TokenResponse result) async {
     if (result.refreshToken != null) {
       await _secureStorage.write(
@@ -111,7 +113,7 @@ class AuthService with ChangeNotifier {
         value: result.refreshToken,
       );
     }
-    // accessToken is available on both TokenResponse and AuthorizationTokenResponse
+    accessToken = result.accessToken; // Store the access token
     await _fetchUserProfile(result.accessToken!);
   }
 
@@ -127,7 +129,6 @@ class AuthService with ChangeNotifier {
     );
 
     if (tokenResult != null) {
-      // This call is now valid
       await _processAuthResult(tokenResult);
     } else {
       throw Exception('Failed to refresh token.');
@@ -149,7 +150,6 @@ class AuthService with ChangeNotifier {
       }
     } catch (e) {
       debugPrint("Error fetching user profile: $e");
-      // Decide if this should trigger a full logout
     }
   }
   
