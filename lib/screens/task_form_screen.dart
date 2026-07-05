@@ -37,19 +37,29 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       final siteId = await graphService.getSiteId();
       final listId = await graphService.getListId(siteId);
 
-      // Status in SharePoint is field_3
+      // 🔹 Prepare update fields including logged-in user info
+      Map<String, dynamic> updateFields = {
+        'field_3': _selectedStatus, // Status
+      };
+
+      // If we have logged-in user info, "put" it in the record
+      if (authService.userName != null) {
+        updateFields['field_2'] = authService.userName; // Supervisor Name
+      }
+      if (authService.userEmail != null) {
+        updateFields['field_14'] = authService.userEmail; // Editor Email
+      }
+
       await graphService.updateListItem(
         siteId: siteId,
         listId: listId,
         itemId: widget.item.id,
-        fields: {
-          'field_3': _selectedStatus,
-        },
+        fields: updateFields,
       );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Status updated to $_selectedStatus')),
+          SnackBar(content: Text('Form updated successfully by ${authService.userName ?? "user"}')),
         );
         Navigator.pop(context, true); // Return true to indicate success
       }
@@ -83,7 +93,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                   color: Colors.white,
                   child: Center(
                     child: Image.asset(
-                      'assets/Home_Logo.png', // Using existing logo
+                      'assets/Home_Logo.png',
                       height: 120,
                       fit: BoxFit.contain,
                     ),
@@ -127,7 +137,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF5C6C6), // Light redish as per image
+                  color: const Color(0xFFF5C6C6),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: DropdownButtonHideUnderline(
@@ -155,7 +165,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               ),
             ),
 
-            const SizedBox(height: 100), // Space for button
+            const SizedBox(height: 100),
           ],
         ),
       ),
@@ -169,7 +179,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                 child: ElevatedButton(
                   onPressed: _isSubmitting ? null : _submitForm,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFE57373), // Reddish submit button
+                    backgroundColor: const Color(0xFFE57373),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(30),

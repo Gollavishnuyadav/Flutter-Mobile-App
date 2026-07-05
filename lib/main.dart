@@ -18,10 +18,12 @@ class MyApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Digital Coaching Tool',
         theme: ThemeData(
-          primarySwatch: Colors.blue,
+          primaryColor: const Color(0xFFC00000),
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFC00000)),
           visualDensity: VisualDensity.adaptivePlatformDensity,
         ),
         home: const AuthWrapper(),
+        debugShowCheckedModeBanner: false,
       ),
     );
   }
@@ -32,9 +34,6 @@ class AuthWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final authService = Provider.of<AuthService>(context);
-
-    // Using a Consumer to react to changes in auth state
     return Consumer<AuthService>(
       builder: (context, auth, child) {
         if (auth.isLoggedIn) {

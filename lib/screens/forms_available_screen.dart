@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../services/graph_service.dart';
 import '../models/sharepoint_item.dart';
+import '../utils/date_utils.dart';
 import 'task_form_screen.dart';
+import 'checker_lead_form_screen.dart';
 
 class FormsAvailableScreen extends StatefulWidget {
   final DateTime startDate;
@@ -21,7 +23,7 @@ class FormsAvailableScreen extends StatefulWidget {
 
 class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
   bool _isLoading = true;
-  List<SharePointItem> _filteredItems = [];
+  List<SharePointItem> _allUserItems = [];
   List<SharePointItem> _displayItems = [];
   final TextEditingController _searchController = TextEditingController();
 
@@ -32,6 +34,7 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
   }
 
   Future<void> _loadData() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     try {
       final authService = Provider.of<AuthService>(context, listen: false);
@@ -46,25 +49,31 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
       final userEmail = authService.userEmail?.toLowerCase().trim();
 
       if (userEmail != null) {
-        _filteredItems = allItems.where((item) {
-          bool matchesUser = item.editorEmail.toLowerCase().trim() == userEmail;
-          bool isOpen = item.status == "Open" || item.status == "";
-          bool inDateRange = false;
-          try {
-            final obsDate = DateTime.parse(item.observationDate);
-            inDateRange = obsDate.isAfter(widget.startDate.subtract(const Duration(seconds: 1))) &&
-                          obsDate.isBefore(widget.endDate.add(const Duration(seconds: 1)));
-          } catch (_) {}
-
-          return matchesUser && isOpen && inDateRange;
+        final userItems = allItems.where((item) {
+          return item.editorEmail == userEmail || userEmail.contains(item.editorEmail);
         }).toList();
 
+        final weeklyOpenItems = userItems.where((item) {
+          bool isOpen = item.status == "Open" || item.status == "";
+          bool inDateRange = false;
+          final obsDate = AppDateUtils.parseSharePointDate(item.observationDate);
+          if (obsDate != null) {
+            inDateRange = obsDate.isAfter(widget.startDate.subtract(const Duration(seconds: 1))) &&
+                          obsDate.isBefore(widget.endDate.add(const Duration(seconds: 1)));
+          }
+          return isOpen && inDateRange;
+        }).toList();
+
+        // Fallback: If weekly is empty, show all open items for this user
+        final fallbackItems = userItems.where((item) => item.status == "Open" || item.status == "").toList();
+
         setState(() {
-          _displayItems = _filteredItems;
+          _allUserItems = weeklyOpenItems.isNotEmpty ? weeklyOpenItems : fallbackItems;
+          _displayItems = _allUserItems;
         });
       }
     } catch (e) {
-      debugPrint("Error loading forms: $e");
+      debugPrint("Error loading forms available: $e");
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -74,7 +83,7 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
 
   void _onSearchChanged(String query) {
     setState(() {
-      _displayItems = _filteredItems.where((item) {
+      _displayItems = _allUserItems.where((item) {
         final name = item.employeeName.toLowerCase();
         final id = item.employeeId.toLowerCase();
         final searchLower = query.toLowerCase();
@@ -96,7 +105,6 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
       ),
       body: Column(
         children: [
-          // Header with Image
           Stack(
             children: [
               Container(
@@ -140,17 +148,11 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
                 left: 20,
                 child: Text(
                   "Forms Available",
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black,
-                  ),
+                  style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.black),
                 ),
               ),
             ],
           ),
-
-          // Search Bar
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: TextField(
@@ -160,16 +162,11 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
                 hintText: 'Search',
                 filled: true,
                 fillColor: Colors.grey[300],
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                 suffixIcon: const Icon(Icons.search, color: Colors.grey),
               ),
             ),
           ),
-
-          // List of Forms
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
@@ -182,21 +179,30 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
                           final item = _displayItems[index];
                           return GestureDetector(
                             onTap: () async {
+                              // If it's a Checker Lead, go to the detailed form
+                              // Otherwise go to the status update screen
+                              Widget targetScreen;
+                              if (item.designation.toLowerCase().contains('checker')) {
+                                targetScreen = CheckerLeadFormScreen(item: item);
+                              } else {
+                                targetScreen = TaskFormScreen(item: item);
+                              }
+
                               final result = await Navigator.push(
                                 context,
-                                MaterialPageRoute(
-                                  builder: (context) => TaskFormScreen(item: item),
-                                ),
+                                MaterialPageRoute(builder: (context) => targetScreen),
                               );
                               if (result == true) {
-                                _loadData(); // Refresh list if something was updated
+                                _loadData();
                               }
                             },
                             child: Container(
                               margin: const EdgeInsets.only(bottom: 12),
                               padding: const EdgeInsets.all(12),
-                              decoration: const BoxDecoration(
-                                color: Colors.transparent,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5, offset: const Offset(0, 2))],
                               ),
                               child: Row(
                                 children: [
@@ -206,36 +212,17 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          item.employeeName,
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        Text(
-                                          item.employeeId,
-                                          style: TextStyle(
-                                            color: Colors.grey[600],
-                                            fontSize: 14,
-                                          ),
-                                        ),
+                                        Text(item.employeeName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                        Text(item.employeeId, style: TextStyle(color: Colors.grey[600], fontSize: 14)),
                                       ],
                                     ),
                                   ),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF7D52B5),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
+                                    decoration: BoxDecoration(color: const Color(0xFF7D52B5), borderRadius: BorderRadius.circular(4)),
                                     child: Text(
                                       item.designation,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
+                                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                                     ),
                                   ),
                                 ],

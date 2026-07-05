@@ -1,15 +1,16 @@
 class SharePointItem {
   final String id;
-  final String employeeName; // Title
-  final String employeeId;   // field_1
-  final String supervisorName; // field_2
-  final String supervisorId;   // This was missing, adding it now
-  final String status;       // field_3
-  final String observationDate; // field_4
-  final String designation;  // field_6
-  final String location;     // field_7
-  final String team;         // field_8
-  final String editorEmail;  // field_14
+  final String employeeName;
+  final String employeeId;
+  final String supervisorName;
+  final String supervisorId;
+  final String status;
+  final String observationDate;
+  final String designation;
+  final String location;
+  final String team;
+  final String editorEmail;
+  final Map<String, dynamic> rawFields;
 
   SharePointItem({
     required this.id,
@@ -23,25 +24,47 @@ class SharePointItem {
     required this.location,
     required this.team,
     required this.editorEmail,
+    required this.rawFields,
   });
+
+  static String _extractValue(dynamic field) {
+    if (field == null) return '';
+    if (field is String) return field.trim();
+    if (field is Map) {
+      return (field['LookupValue'] ?? field['LookupId'] ?? field['Email'] ?? field['email'] ?? '').toString().trim();
+    }
+    return field.toString().trim();
+  }
 
   factory SharePointItem.fromJson(Map<String, dynamic> json) {
     final fields = json['fields'] ?? {};
-    // 🔹 Use the root 'id' as it's the one required for Graph API item operations
     final itemId = json['id']?.toString() ?? fields['id']?.toString() ?? '';
+
+    // Extract email with priority
+    String email = '';
+    if (json['lastModifiedBy']?['user'] != null) {
+      email = _extractValue(json['lastModifiedBy']['user']).toLowerCase();
+    }
+    if (email.isEmpty || email == 'false') {
+      email = _extractValue(fields['field_14']).toLowerCase();
+    }
+    if (email.isEmpty) {
+      email = _extractValue(fields['Author']).toLowerCase();
+    }
 
     return SharePointItem(
       id: itemId,
-      employeeName: fields['Title'] ?? fields['LinkTitle'] ?? '',
-      employeeId: fields['field_1'] ?? '',
-      supervisorName: fields['field_2'] ?? '',
-      supervisorId: fields['SupervisorID'] ?? 'FT019505', // Default if not in JSON
-      status: fields['field_3'] ?? '',
-      observationDate: fields['field_4'] ?? '',
-      designation: fields['field_6'] ?? '',
-      location: fields['field_7'] ?? '',
-      team: fields['field_8'] ?? '',
-      editorEmail: fields['field_14'] ?? '',
+      employeeName: _extractValue(fields['Title'] ?? fields['LinkTitle']),
+      employeeId: _extractValue(fields['field_1']),
+      supervisorName: _extractValue(fields['field_2']),
+      supervisorId: _extractValue(fields['SupervisorID']).isEmpty ? 'FT019505' : _extractValue(fields['SupervisorID']),
+      status: _extractValue(fields['field_3']),
+      observationDate: _extractValue(fields['field_4']),
+      designation: _extractValue(fields['field_6']),
+      location: _extractValue(fields['field_7']),
+      team: _extractValue(fields['field_8']),
+      editorEmail: email,
+      rawFields: fields,
     );
   }
 }

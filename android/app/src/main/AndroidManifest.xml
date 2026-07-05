@@ -2,12 +2,26 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.katprotech.digitalcoachingtool">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
+
     <application
         android:label="my_first_flutter_app"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon">
 
-        <!-- THIS IS THE FIX: launchMode="singleTask" -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -47,11 +61,4 @@
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
-
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.PROCESS_TEXT"/>
-            <data android:mimeType="text/plain"/>
-        </intent>
-    </queries>
 </manifest>

@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../services/graph_service.dart';
 import '../models/sharepoint_item.dart';
+import '../utils/date_utils.dart';
+import 'checker_lead_form_screen.dart';
 
 class FormsStatusDetailScreen extends StatefulWidget {
   final DateTime startDate;
@@ -47,11 +49,13 @@ class _FormsStatusDetailScreenState extends State<FormsStatusDetailScreen> {
         _allUserItems = allItems.where((item) {
           bool matchesUser = item.editorEmail.toLowerCase().trim() == userEmail;
           bool inDateRange = false;
-          try {
-            final obsDate = DateTime.parse(item.observationDate);
+          
+          final obsDate = AppDateUtils.parseSharePointDate(item.observationDate);
+          if (obsDate != null) {
             inDateRange = obsDate.isAfter(widget.startDate.subtract(const Duration(seconds: 1))) &&
                           obsDate.isBefore(widget.endDate.add(const Duration(seconds: 1)));
-          } catch (_) {}
+          }
+          
           return matchesUser && inDateRange;
         }).toList();
       }
@@ -121,9 +125,9 @@ class _FormsStatusDetailScreenState extends State<FormsStatusDetailScreen> {
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(
+              child: const Text(
                 'Forms',
-                style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -154,61 +158,74 @@ class _FormsStatusDetailScreenState extends State<FormsStatusDetailScreen> {
                         itemCount: _displayItems.length,
                         itemBuilder: (context, index) {
                           final item = _displayItems[index];
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 12),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.05),
-                                  blurRadius: 5,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.person, color: Colors.black, size: 24),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.employeeName,
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      Text(
-                                        "${item.employeeId}-Adhoc Form",
-                                        style: TextStyle(
-                                          color: Colors.grey[600],
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    ],
+                          return GestureDetector(
+                            onTap: () async {
+                              if (item.status != 'Completed') {
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => CheckerLeadFormScreen(item: item),
                                   ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF7D52B5),
-                                    borderRadius: BorderRadius.circular(4),
+                                );
+                                _loadData();
+                              }
+                            },
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.05),
+                                    blurRadius: 5,
+                                    offset: const Offset(0, 2),
                                   ),
-                                  child: Text(
-                                    item.designation,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
+                                ],
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.person, color: Colors.black, size: 24),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item.employeeName,
+                                          style: const TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                        Text(
+                                          "${item.employeeId}-Adhoc Form",
+                                          style: TextStyle(
+                                            color: Colors.grey[600],
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ),
-                              ],
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF7D52B5),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      item.designation,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           );
                         },

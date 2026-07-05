@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../services/graph_service.dart';
 import '../models/sharepoint_item.dart';
+import '../utils/date_utils.dart';
 import 'forms_available_screen.dart';
 import 'forms_status_detail_screen.dart';
 
@@ -17,7 +18,7 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   bool _isLoading = true;
   int _availableFormsCount = 0;
-  int _formsCount = 0; // 🔹 Added count for non-open forms
+  int _formsCount = 0;
   DateTime _startDate = DateTime.now();
   DateTime _endDate = DateTime.now();
 
@@ -52,26 +53,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final userEmail = authService.userEmail?.toLowerCase().trim();
 
       if (userEmail != null) {
-        // 🔹 Filter for User and Date Range first
         final userWeeklyItems = allItems.where((item) {
           bool matchesUser = item.editorEmail.toLowerCase().trim() == userEmail;
           bool inDateRange = false;
-          try {
-            final obsDate = DateTime.parse(item.observationDate);
+          
+          final obsDate = AppDateUtils.parseSharePointDate(item.observationDate);
+          if (obsDate != null) {
             inDateRange = obsDate.isAfter(_startDate.subtract(const Duration(seconds: 1))) &&
                           obsDate.isBefore(_endDate.add(const Duration(seconds: 1)));
-          } catch (_) {}
+          }
+          
           return matchesUser && inDateRange;
         }).toList();
 
         if (mounted) {
           setState(() {
-            // 🔹 Available Forms (Open or empty)
             _availableFormsCount = userWeeklyItems.where((item) => 
               item.status == "Open" || item.status == ""
             ).length;
 
-            // 🔹 Forms (Not Open and Not empty)
             _formsCount = userWeeklyItems.where((item) => 
               item.status != "Open" && item.status.isNotEmpty
             ).length;
@@ -89,7 +89,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final authService = Provider.of<AuthService>(context);
     final dateRangeStr = "${DateFormat('d MMMM').format(_startDate)} to ${DateFormat('d MMMM yyyy').format(_endDate)}";
 
     return Scaffold(
@@ -102,7 +101,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: SingleChildScrollView(
         child: Column(
           children: [
-            // 🔴 Header with image
             Stack(
               children: [
                 Container(
@@ -131,32 +129,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Positioned(
                   left: 16,
                   bottom: 20,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "Digital Coaching Tool",
-                        style: TextStyle(
-                          color: Colors.black,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
+                  child: const Text(
+                    "Digital Coaching Tool",
+                    style: TextStyle(
+                      color: Colors.black,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
             ),
-
             const SizedBox(height: 16),
-
             if (_isLoading)
               const Padding(
                 padding: EdgeInsets.all(32.0),
                 child: CircularProgressIndicator(),
               )
             else ...[
-              // 📅 Date Card
               _buildCard(
                 icon: Icons.calendar_today,
                 iconColor: Colors.orange,
@@ -164,8 +154,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 subtitle: "Week of Observation",
                 trailing: "",
               ),
-
-              // 📄 Forms Available
               _buildCard(
                 icon: Icons.track_changes,
                 iconColor: Colors.purple,
@@ -173,7 +161,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 subtitle: "Forms to be accepted",
                 trailing: _availableFormsCount.toString(),
                 onTap: () async {
-                  // 🔄 AUTO REFRESH: Wait for return and then load data
                   await Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -186,30 +173,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   _loadData();
                 },
               ),
-
-              // ✅ Forms
               _buildCard(
                 icon: Icons.verified,
                 iconColor: Colors.green,
                 title: "Forms",
                 subtitle: "Accepted forms, Saved forms, Completed forms",
-                trailing: _formsCount.toString(), // 🔹 Showing dynamic count instead of "View"
+                trailing: _formsCount.toString(),
                 onTap: () async {
-    // 🔄 AUTO REFRESH: Wait for return and then load data
-                await Navigator.push(
-                context,
-                MaterialPageRoute(
-                builder: (context) => FormsStatusDetailScreen(
-                startDate: _startDate,
-                endDate: _endDate,
-                ),
-                ),
-                );
-                _loadData();
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => FormsStatusDetailScreen(
+                        startDate: _startDate,
+                        endDate: _endDate,
+                      ),
+                    ),
+                  );
+                  _loadData();
                 },
               ),
-
-              // 🟢 On Demand
               _buildCard(
                 icon: Icons.touch_app,
                 iconColor: Colors.lightGreen,
@@ -224,7 +206,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // 🔹 Reusable Card Widget
   Widget _buildCard({
     required IconData icon,
     required Color iconColor,
@@ -258,22 +239,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: Icon(icon, color: iconColor),
               ),
               const SizedBox(width: 16),
-
-              // Text section
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title,
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold)),
+                    Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     if (subtitle.isNotEmpty)
-                      Text(subtitle,
-                          style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+                      Text(subtitle, style: TextStyle(color: Colors.grey[600], fontSize: 13)),
                   ],
                 ),
               ),
-
               if (trailing.isNotEmpty)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -283,8 +258,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
                   child: Text(
                     trailing,
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
                   ),
                 ),
             ],

@@ -13,30 +13,32 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
 
   Future<void> _login() async {
-    if (_isLoading) return; // Prevent concurrent logins
+    if (_isLoading) return;
 
     setState(() => _isLoading = true);
 
     final authService = Provider.of<AuthService>(context, listen: false);
     final success = await authService.login();
 
-    // Check if the widget is still mounted before updating state
     if (!mounted) return;
 
     if (!success) {
       setState(() => _isLoading = false);
+      // 🔹 Show the specific error message to help debugging
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Login Failed')),
+        SnackBar(
+          content: Text(authService.lastErrorMessage ?? 'Login Failed'),
+          backgroundColor: Colors.redAccent,
+          duration: const Duration(seconds: 5),
+        ),
       );
     }
-    // On success, the auth state change will trigger a rebuild in main.dart
-    // and automatically navigate to the home screen.
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7F9), // Light grey background
+      backgroundColor: const Color(0xFFF6F7F9),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24.0),
@@ -45,57 +47,34 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-
-              // App Logo
-              Image.asset(
-                'assets/Home_Logo.png',
-                height: 150,
-                fit: BoxFit.contain,
-              ),
-
+              Image.asset('assets/Home_Logo.png', height: 150, fit: BoxFit.contain),
               const SizedBox(height: 32),
-
-              // Title
               const Text(
                 'Digital Coaching Tool',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.black87),
               ),
-
               const SizedBox(height: 12),
-
-              // Subtitle
               const Text(
                 'Sign in using your Microsoft account to continue',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.grey,
-                ),
+                style: TextStyle(fontSize: 16, color: Colors.grey),
               ),
-              
               const Spacer(),
-
-              // Login Button or Loading Indicator
               _isLoading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: CircularProgressIndicator(color: Color(0xFFC00000)))
                   : ElevatedButton.icon(
                       onPressed: _login,
-                      icon: const Icon(Icons.login), // Added an icon for style
+                      icon: const Icon(Icons.login),
                       label: const Text('Sign in with Microsoft'),
                       style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFC00000),
+                        foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 16),
-                        textStyle: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
-              const SizedBox(height: 40), // Spacing at the bottom
+              const SizedBox(height: 40),
             ],
           ),
         ),

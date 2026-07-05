@@ -28,13 +28,15 @@ class AuthService with ChangeNotifier {
   Map<String, dynamic>? _userProfile;
   Uint8List? _userPhotoBytes;
   String? accessToken;
+  String? lastErrorMessage;
 
   bool get isLoggedIn => _isLoggedIn;
   Map<String, dynamic>? get userProfile => _userProfile;
   Uint8List? get userPhotoBytes => _userPhotoBytes;
 
-  // 🔹 Reliable getter for the user's email
+  // Reliable getters for user info
   String? get userEmail => _userProfile?['mail'] ?? _userProfile?['userPrincipalName'];
+  String? get userName => _userProfile?['displayName'];
 
   final String _refreshTokenKey = 'refresh_token';
 
@@ -57,6 +59,7 @@ class AuthService with ChangeNotifier {
   }
 
   Future<bool> login() async {
+    lastErrorMessage = null;
     try {
       final authResult = await _appAuth.authorizeAndExchangeCode(
         AuthorizationTokenRequest(_clientId, _redirectUrl, issuer: _issuer, scopes: _scopes),
@@ -69,6 +72,8 @@ class AuthService with ChangeNotifier {
       }
       return false;
     } catch (e) {
+      lastErrorMessage = e.toString();
+      debugPrint("Login error: $e");
       return false;
     }
   }
@@ -87,8 +92,10 @@ class AuthService with ChangeNotifier {
       await _secureStorage.write(key: _refreshTokenKey, value: result.refreshToken);
     }
     accessToken = result.accessToken;
-    await _fetchUserProfile(result.accessToken!);
-    await _fetchUserPhoto(result.accessToken!);
+    if (accessToken != null) {
+      await _fetchUserProfile(accessToken!);
+      await _fetchUserPhoto(accessToken!);
+    }
   }
 
   Future<void> _refresh(String refreshToken) async {
@@ -120,7 +127,7 @@ class AuthService with ChangeNotifier {
         _userPhotoBytes = response.bodyBytes;
       }
     } catch (e) {
-      debugPrint("Error fetching user photo: \$e");
+      debugPrint("Error fetching user photo: $e");
     }
   }
   
