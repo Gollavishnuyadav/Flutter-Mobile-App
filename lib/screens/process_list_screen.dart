@@ -20,61 +20,61 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
       options: ['Yes', 'No'],
       isRequired: true,
       showComments: true,
-      showOptions: true,
-      internalColumnYesNo: 'field_7',
-      internalColumnComments: 'field_8',
+      internalColumnYesNo: 'field_12',
+      internalColumnComments: 'field_13',
+      answerToScore: 'No',
     ),
     TemplateQuestion(
       id: '2',
       formId: '1',
       sectionId: '1',
       questionText: 'Ensures trailer is ready for loading',
-      description: 'Verify trailer inspection is completed',
+      description: 'Trailer is clean and no safety defects found',
       options: ['Yes', 'No'],
       isRequired: true,
       showComments: true,
-      showOptions: true,
-      internalColumnYesNo: 'field_7',
-      internalColumnComments: 'field_8',
+      internalColumnYesNo: 'field_14',
+      internalColumnComments: 'field_15',
+      answerToScore: 'No',
     ),
     TemplateQuestion(
       id: '3',
       formId: '1',
       sectionId: '1',
-      questionText: 'Ensures all driver equipment present',
-      description: 'Confirm safety equipment available',
-      options: ['Yes', 'No'],
+      questionText: 'Ensures all driver equipment is loaded',
+      description: 'Pallet Jack/Cool-lift charged, safety cones loaded, etc',
+      options: ['Yes', 'No', 'N/A'],
       isRequired: true,
       showComments: true,
-      showOptions: true,
-      internalColumnYesNo: 'field_7',
-      internalColumnComments: 'field_8',
+      internalColumnYesNo: 'field_16',
+      internalColumnComments: 'field_17',
+      answerToScore: 'No',
     ),
     TemplateQuestion(
       id: '4',
       formId: '1',
       sectionId: '1',
       questionText: 'Validates pallet build integrity',
-      description: 'Check pallets stacked properly',
+      description: 'All pallets are built in a secure manner to avoid damage during transport',
       options: ['Yes', 'No'],
       isRequired: true,
       showComments: true,
-      showOptions: true,
-      internalColumnYesNo: 'field_7',
-      internalColumnComments: 'field_8',
+      internalColumnYesNo: 'field_18',
+      internalColumnComments: 'field_19',
+      answerToScore: 'No',
     ),
     TemplateQuestion(
       id: '5',
       formId: '1',
       sectionId: '1',
       questionText: 'Route trucks loaded correctly',
-      description: 'Confirm truck routing alignment',
+      description: 'Coordinates live loading process so that all pallets are loaded in their correct position',
       options: ['Yes', 'No'],
       isRequired: true,
       showComments: true,
-      showOptions: true,
-      internalColumnYesNo: 'field_7',
-      internalColumnComments: 'field_8',
+      internalColumnYesNo: 'field_20',
+      internalColumnComments: 'field_21',
+      answerToScore: 'No',
     ),
   ];
 
@@ -89,16 +89,20 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
         title: const Text('Process Observation'),
         centerTitle: true,
         elevation: 0,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
       ),
       body: Column(
         children: [
-          // 🔹 Banner Image
-          SizedBox(
+          // 🔹 Header Logo
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 20),
             width: double.infinity,
-            height: 150,
             child: Image.asset(
               'assets/Home_Logo.png',
-              fit: BoxFit.cover,
+              height: 80,
+              fit: BoxFit.contain,
             ),
           ),
 
@@ -112,14 +116,14 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
                   elevation: 2,
-                  shadowColor: Colors.black.withValues(alpha: 0.1),
+                  shadowColor: Colors.black.withOpacity(0.05),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
                     leading: CircleAvatar(
                       backgroundColor: question.isAnswered
                           ? Colors.green
-                          : Theme.of(context).primaryColor,
+                          : const Color(0xFFC00000),
                       foregroundColor: Colors.white,
                       child: question.isAnswered
                           ? const Icon(Icons.check)
@@ -128,16 +132,32 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
                               style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
                     ),
-                    title: Text(question.questionText, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text(
-                      question.isAnswered 
-                        ? (question.showOptions ? 'Answered: ${question.selectedAnswer}' : 'Commented')
-                        : 'Tap to answer', 
-                      style: TextStyle(
-                        fontSize: 12, 
-                        fontStyle: FontStyle.italic,
-                        color: question.isAnswered ? Colors.green : Colors.grey,
-                      )
+                    title: Text(
+                      question.questionText, 
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (question.description.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4, bottom: 4),
+                            child: Text(
+                              question.description,
+                              style: TextStyle(color: Colors.grey[600], fontSize: 13),
+                            ),
+                          ),
+                        Text(
+                          question.isAnswered 
+                            ? 'Answered: ${question.selectedAnswer}'
+                            : 'Tap to answer', 
+                          style: TextStyle(
+                            fontSize: 12, 
+                            fontWeight: FontWeight.w500,
+                            color: question.isAnswered ? Colors.green : Colors.blue,
+                          )
+                        ),
+                      ],
                     ),
                     trailing: const Icon(Icons.chevron_right, color: Colors.grey),
                     onTap: () async {
@@ -155,28 +175,69 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
             ),
           ),
 
-          // 🔹 Save Button
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFC00000),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                onPressed: () {
-                  Navigator.pop(context, {
-                    "completed": completedCount,
-                    "total": questions.length,
-                    "score": totalScore,
-                    "questions": questions,
-                  });
-                },
-                child: const Text('Save Process Section'),
+          // 🔹 Save Button (Score Card equivalent)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 10,
+                  offset: const Offset(0, -5),
+                )
+              ],
+            ),
+            child: SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        "Completed: $completedCount / ${questions.length}",
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        "No Count: $totalScore",
+                        style: TextStyle(
+                          color: totalScore > 0 ? Colors.red : Colors.green,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF8A80),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                        elevation: 0,
+                      ),
+                      onPressed: () {
+                        Navigator.pop(context, {
+                          "completed": completedCount,
+                          "total": questions.length,
+                          "score": totalScore,
+                          "questions": questions.map((q) => {
+                            "id": int.tryParse(q.id) ?? 0,
+                            "answer": q.selectedAnswer,
+                            "comments": q.comments,
+                          }).toList(),
+                        });
+                      },
+                      child: const Text(
+                        'Save Section', 
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

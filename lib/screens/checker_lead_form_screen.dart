@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'dart:convert';
 import '../models/sharepoint_item.dart';
 import '../models/form_models.dart';
 import '../services/auth_service.dart';
@@ -23,7 +25,11 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
   String? _selectedLocation;
   bool _isSubmitting = false;
   String? _currentFormId;
+  String? _targetListId;
   String _formName = "Form";
+
+  final _storage = const FlutterSecureStorage();
+  String get _draftKey => 'draft_${widget.item.employeeId}_${widget.item.observationDate.replaceAll(':', '_')}';
 
   @override
   void initState() {
@@ -38,112 +44,183 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
       final authService = Provider.of<AuthService>(context, listen: false);
       final graphService = GraphService(authService.accessToken!);
 
-      // 1. Fetch Form Details to find the correct FormID
       final formDetails = await graphService.fetchFormDetails();
       String? matchedFormId;
+      
       final designation = widget.item.designation.toLowerCase().trim();
 
       for (var f in formDetails) {
         final fields = f['fields'] ?? {};
-        final name = (fields['FormName'] ?? '').toString().toLowerCase().trim();
-        final fId = IdUtils.normalize(fields['FormID']);
+        final name = (fields['FormName'] ?? fields['Title'] ?? '').toString().toLowerCase().trim();
+        final fId = IdUtils.normalize(fields['FormID'] ?? fields['field_1']);
+        
         if (name == designation || designation.contains(name) || name.contains(designation)) {
           matchedFormId = fId;
-          _formName = fields['FormName']?.toString() ?? "Form";
+          _formName = (fields['FormName'] ?? fields['Title'])?.toString() ?? "Form";
+          
+          _targetListId = fields['SPListID']?.toString() ?? fields['SP_x0020_ListID']?.toString();
+          
+          debugPrint("Matched Form: $_formName with Target List ID: $_targetListId");
           break;
         }
       }
 
       _currentFormId = matchedFormId ?? '1';
 
-      // 2. Fetch Sections and Questions
       final sectionsRaw = await graphService.fetchListItems(GraphService.siteId, GraphService.formSectionsListId);
       final templateRaw = await graphService.fetchListItems(GraphService.siteId, GraphService.formTemplateListId);
 
       if (mounted) {
-        setState(() {
-          _sections = sectionsRaw
-              .where((s) => IdUtils.normalize(s['fields']?['FormID']) == _currentFormId)
-              .map((s) => FormSection.fromJson(s))
-              .toList();
+        _sections = sectionsRaw
+            .where((s) => IdUtils.normalize(s['fields']?['FormID']) == _currentFormId)
+            .map((s) => FormSection.fromJson(s))
+            .toList();
 
-          _allQuestions = templateRaw
-              .where((q) => IdUtils.normalize(q['fields']?['field_1']) == _currentFormId)
-              .map((q) => TemplateQuestion.fromJson(q))
-              .toList();
-              
-          final loc = widget.item.location.trim();
-          _selectedLocation = loc.isNotEmpty ? loc : null;
-        });
+        _allQuestions = templateRaw
+            .where((q) => IdUtils.normalize(q['fields']?['field_1']) == _currentFormId)
+            .map((q) => TemplateQuestion.fromJson(q))
+            .toList();
+            
+        final loc = widget.item.location.trim();
+        _selectedLocation = loc.isNotEmpty ? loc : null;
+        _selectedTimeInRole = widget.item.timeInRole.isNotEmpty ? widget.item.timeInRole : null;
+
+        await _loadDraft();
+
+        setState(() => _isLoading = false);
       }
+
     } catch (e) {
       debugPrint("CheckerLeadForm Error: $e");
-    } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  int _getNoCount(String sectionId) {
-    return _allQuestions
-        .where((q) => q.sectionId == sectionId && q.selectedAnswer == 'No')
-        .length;
+  Future<void> _loadDraft() async {
+    try {
+      final draftStr = await _storage.read(key: _draftKey);
+      if (draftStr != null) {
+        final Map<String, dynamic> draft = jsonDecode(draftStr);
+        if (draft['timeInRole'] != null) _selectedTimeInRole = draft['timeInRole'];
+        if (draft['location'] != null) _selectedLocation = draft['location'];
+        
+        final List<dynamic> questionDrafts = draft['questions'] ?? [];
+        for (var qDraft in questionDrafts) {
+          final q = _allQuestions.cast<TemplateQuestion?>().firstWhere(
+            (element) => element?.id == qDraft['id'],
+            orElse: () => null,
+          );
+          if (q != null) {
+            q.loadFromDraft(qDraft);
+          }
+        }
+        debugPrint("Draft restored for $_draftKey");
+      }
+    } catch (e) {
+      debugPrint("Error loading draft: $e");
+    }
   }
 
-  Future<void> _submitForm({bool isPartial = false}) async {
-    // Validation for required questions (only for final submission)
-    if (!isPartial) {
-      final unansweredRequired = _allQuestions.where((q) => q.isRequired && !q.isAnswered).toList();
-      if (unansweredRequired.isNotEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Please answer all required questions (${unansweredRequired.length} left)'),
-            backgroundColor: Colors.red,
-          ),
-        );
-        return;
+  Future<void> _persistDraft() async {
+    try {
+      final draft = {
+        'timeInRole': _selectedTimeInRole,
+        'location': _selectedLocation,
+        'questions': _allQuestions.map((q) => q.toDraftMap()).toList(),
+      };
+      await _storage.write(key: _draftKey, value: jsonEncode(draft));
+      debugPrint("Draft auto-saved for $_draftKey");
+    } catch (e) {
+      debugPrint("Error auto-saving draft: $e");
+    }
+  }
+
+  Map<String, dynamic> _buildPayload() {
+    String obsDate = widget.item.observationDate.replaceAll('_', ':');
+    
+    String? clean(dynamic val) {
+      if (val == null) return null;
+      String s = val.toString().trim();
+      return s.isEmpty ? null : s;
+    }
+
+    Map<String, dynamic> fields = {
+      "Title": clean(widget.item.employeeName) ?? "New Submission", 
+      "field_3": clean(widget.item.employeeId),
+      "field_4": clean(widget.item.employeeName),
+      "field_5": clean(widget.item.supervisorId),
+      "field_6": clean(widget.item.supervisorName),
+      "field_2": clean(obsDate),
+      "field_8": clean(_selectedLocation ?? widget.item.location),
+      "field_9": clean(_selectedTimeInRole),
+    };
+
+    for (var q in _allQuestions) {
+      if (q.isAnswered) {
+        if (q.internalColumnYesNo.isNotEmpty) {
+          String? val = clean(q.selectedAnswer ?? (q.isCommentOnly ? q.comments : null));
+          if (val != null) {
+             fields[q.internalColumnYesNo] = val;
+          }
+        }
+        if (q.internalColumnComments.isNotEmpty) {
+          String? commentVal = clean(q.comments);
+          if (commentVal != null) {
+            fields[q.internalColumnComments] = commentVal;
+          }
+        }
       }
     }
+    
+    fields.removeWhere((key, value) => value == null);
+    return fields;
+  }
+
+  Future<void> _submitForm() async {
+    final unansweredRequired = _allQuestions.where((q) => q.isRequired && !q.isAnswered).toList();
+    if (unansweredRequired.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Please answer all required questions (${unansweredRequired.length} left)'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    final payload = _buildPayload();
+    final targetListId = _targetListId ?? GraphService.listId;
+    
+    debugPrint('--- Submitting Payload with field_x keys ---');
+    debugPrint('Target List: $targetListId');
+    debugPrint('Payload: ${jsonEncode(payload)}');
 
     setState(() => _isSubmitting = true);
     try {
       final authService = Provider.of<AuthService>(context, listen: false);
       final graphService = GraphService(authService.accessToken!);
-      
-      final spId = widget.item.rawFields['id'] ?? widget.item.rawFields['ID'] ?? widget.item.id;
 
-      Map<String, dynamic> fields = {
-        'field_3': isPartial ? 'Saved' : 'Completed',
-        'field_7': _selectedLocation ?? widget.item.location,
-        'field_14': authService.userEmail,
-      };
-
-      // 🔹 Dynamic mapping using field_7 and field_8 from Template Questions
-      for (var q in _allQuestions) {
-        if (q.isAnswered || (q.comments != null && q.comments!.isNotEmpty)) {
-          if (q.showOptions && q.internalColumnYesNo.isNotEmpty) {
-            fields[q.internalColumnYesNo] = q.selectedAnswer ?? "";
-          }
-          if (q.showComments && q.internalColumnComments.isNotEmpty) {
-            fields[q.internalColumnComments] = q.comments ?? "";
-          }
-        }
-      }
-
-      await graphService.updateListItem(
+      await graphService.createFormSubmission(
         siteId: GraphService.siteId,
-        listId: GraphService.listId,
-        itemId: spId.toString(),
-        fields: fields,
+        listId: targetListId,
+        fields: payload,
       );
+
+      await _storage.delete(key: _draftKey);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(isPartial ? 'Form partially saved' : 'Form submitted successfully')),
+          const SnackBar(content: Text('Form Submitted Successfully'), backgroundColor: Colors.green),
         );
         Navigator.pop(context, true);
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      debugPrint("Submission Error Detailed: $e");
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Submission Failed: $e'), backgroundColor: Colors.red),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -151,13 +228,19 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (_isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
 
     return Scaffold(
       backgroundColor: Colors.grey[100],
       appBar: AppBar(
-        backgroundColor: Colors.white, elevation: 0,
-        leading: IconButton(icon: const Icon(Icons.arrow_back, color: Colors.black), onPressed: () => Navigator.pop(context)),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.black),
+          onPressed: () => Navigator.pop(context),
+        ),
         title: Text(_formName, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
         centerTitle: true,
       ),
@@ -165,7 +248,8 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
         child: Column(
           children: [
             Container(
-              color: Colors.white, width: double.infinity,
+              color: Colors.white,
+              width: double.infinity,
               padding: const EdgeInsets.only(bottom: 20),
               child: Image.asset('assets/Home_Logo.png', height: 100),
             ),
@@ -174,6 +258,11 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_targetListId == null)
+                     const Padding(
+                       padding: EdgeInsets.only(bottom: 8.0),
+                       child: Text('Warning: Mapping not found. Using default list.', style: TextStyle(color: Colors.orange, fontSize: 12, fontWeight: FontWeight.bold)),
+                     ),
                   Text(_formName, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 20),
                   Row(
@@ -183,7 +272,15 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
                       Expanded(child: _buildReadOnlyField('Employee ID', widget.item.employeeId)),
                     ],
                   ),
-                  _buildDropdownField('Time in role', ['Below 6 months', 'Above 6 months'], _selectedTimeInRole, (v) => setState(() => _selectedTimeInRole = v)),
+                  _buildDropdownField(
+                    'Time in role',
+                    ['Below 6 months', 'Above 6 months'],
+                    _selectedTimeInRole,
+                    (v) {
+                      setState(() => _selectedTimeInRole = v);
+                      _persistDraft();
+                    },
+                  ),
                   Row(
                     children: [
                       Expanded(child: _buildReadOnlyField('Supervisor Name', widget.item.supervisorName)),
@@ -192,12 +289,33 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
                     ],
                   ),
                   _buildReadOnlyField('Observation Date', widget.item.observationDate),
-                  _buildDropdownField('Location', ['Palm Beach Distribution Center - 3C22'], _selectedLocation, (v) => setState(() => _selectedLocation = v)),
+                  _buildDropdownField(
+                    'Location',
+                    ['Palm Beach Distribution Center - 3C22'],
+                    _selectedLocation,
+                    (v) {
+                      setState(() => _selectedLocation = v);
+                      _persistDraft();
+                    },
+                  ),
                   const SizedBox(height: 20),
-                  _buildActionButton('Partially Save Form', const Color(0xFFC00000), Icons.file_download, () => _submitForm(isPartial: true)),
-                  const SizedBox(height: 20),
+                  _buildActionButton('Partially Save Form', const Color(0xFFC00000), Icons.file_download, () async {
+                    await _persistDraft();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Draft saved locally'), backgroundColor: Colors.blue),
+                    );
+                  }),
+                  const SizedBox(height: 24),
+                  
+                  if (_sections.isEmpty)
+                    const Center(child: Padding(
+                      padding: EdgeInsets.all(40.0),
+                      child: Text("No sections found", style: TextStyle(color: Colors.black54)),
+                    )),
+
                   ..._sections.map((section) => _buildSectionTile(section)).toList(),
-                  const SizedBox(height: 30),
+
+                  const SizedBox(height: 40),
                   const Text('EMPLOYEE DECLARATION', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 14)),
                   const Divider(),
                   _buildSummaryRow('Employee Name', widget.item.employeeName),
@@ -205,7 +323,7 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
                   _buildSummaryRow('Supervisor Name', widget.item.supervisorName),
                   _buildSummaryRow('Supervisor ID', widget.item.supervisorId),
                   const SizedBox(height: 40),
-                  _buildActionButton('Save to SharePoint', const Color(0xFFFF8A80), null, () => _submitForm(isPartial: false)),
+                  _buildActionButton('Save to SharePoint', const Color(0xFFFF8A80), null, _submitForm),
                   const SizedBox(height: 30),
                 ],
               ),
@@ -219,62 +337,73 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
   Widget _buildSectionTile(FormSection section) {
     final sectionQuestions = _allQuestions.where((q) => q.sectionId == section.sectionId).toList();
     final answeredCount = sectionQuestions.where((q) => q.isAnswered).length;
-    final noCount = _getNoCount(section.sectionId);
-    final status = section.getStatus(noCount);
-    
-    final isSectionRequired = sectionQuestions.any((q) => q.isRequired);
-
-    bool isComplete = false;
-    if (sectionQuestions.isNotEmpty) {
-      if (isSectionRequired) {
-        isComplete = sectionQuestions.every((q) => q.isAnswered);
-      } else {
-        isComplete = sectionQuestions.any((q) => q.isAnswered);
-      }
-    }
+    final isComplete = sectionQuestions.isNotEmpty && sectionQuestions.every((q) => q.isAnswered);
+    final hasRequired = sectionQuestions.any((q) => q.isRequired);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white, borderRadius: BorderRadius.circular(12),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
         boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5, offset: const Offset(0, 2))],
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         onTap: () async {
-          if (sectionQuestions.isEmpty) return;
-          await Navigator.push(context, MaterialPageRoute(builder: (context) => SectionQuestionListScreen(section: section, questions: sectionQuestions)));
-          setState(() {}); 
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => SectionQuestionListScreen(
+                section: section,
+                questions: sectionQuestions,
+                onStateChanged: () {
+                  _persistDraft();
+                  setState(() {});
+                },
+              ),
+            ),
+          );
         },
         leading: Container(
-          width: 45, height: 45,
-          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: isComplete ? Colors.green.shade200 : Colors.red.shade200, width: 2)),
-          child: Center(child: Icon(isComplete ? Icons.check_circle : Icons.circle_outlined, color: isComplete ? Colors.green : Colors.red, size: 24)),
-        ),
-        title: Text(isSectionRequired ? '${section.sectionName} Score: $noCount' : section.sectionName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('$answeredCount / ${sectionQuestions.length} Questions Completed'),
-            if (isSectionRequired && answeredCount > 0)
-              Text(status, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 12)),
-          ],
-        ),
-        trailing: SizedBox(
-          width: 110,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (isSectionRequired && !isComplete)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: const BoxDecoration(color: Colors.red, borderRadius: BorderRadius.all(Radius.circular(4))),
-                  child: const Padding(padding: EdgeInsets.symmetric(horizontal: 4), child: Text('Required', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold))),
-                ),
-              const Icon(Icons.chevron_right),
-            ],
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: isComplete ? Colors.green : Colors.transparent,
+            shape: BoxShape.circle,
+            border: Border.all(color: isComplete ? Colors.green : Colors.grey[300]!, width: 2),
+          ),
+          child: Center(
+            child: Icon(
+              isComplete ? Icons.check : Icons.priority_high,
+              color: isComplete ? Colors.white : Colors.red,
+              size: 20,
+            ),
           ),
         ),
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                section.sectionName,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+            ),
+            if (hasRequired)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Text(
+                  'Required',
+                  style: TextStyle(color: Colors.red, fontSize: 10, fontWeight: FontWeight.bold),
+                ),
+              ),
+          ],
+        ),
+        subtitle: Text('$answeredCount / ${sectionQuestions.length} Questions Completed'),
+        trailing: const Icon(Icons.chevron_right),
       ),
     );
   }
@@ -287,18 +416,18 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
         children: [
           Text(label, style: TextStyle(color: Colors.grey[600], fontSize: 12, fontWeight: FontWeight.w500)),
           const SizedBox(height: 4),
-          Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12), decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(8)), child: Text(value, style: const TextStyle(color: Colors.grey, fontSize: 14))),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(8)),
+            child: Text(value, style: const TextStyle(color: Colors.grey, fontSize: 14)),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildDropdownField(String label, List<String> options, String? selected, ValueChanged<String?> onChanged) {
-    final Set<String> uniqueItems = options.map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
-    String? effectiveValue = selected?.trim();
-    if (effectiveValue != null && effectiveValue.isEmpty) effectiveValue = null;
-    if (effectiveValue != null) uniqueItems.add(effectiveValue);
-    final List<String> items = uniqueItems.toList();
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
@@ -311,9 +440,10 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
             decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(8)),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<String>(
-                value: (effectiveValue != null && uniqueItems.contains(effectiveValue)) ? effectiveValue : null,
-                isExpanded: true, hint: Text('Select $label'),
-                items: items.map((e) => DropdownMenuItem<String>(value: e, child: Text(e, overflow: TextOverflow.ellipsis))).toList(),
+                value: selected,
+                isExpanded: true,
+                hint: Text('Select $label'),
+                items: options.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
                 onChanged: onChanged,
               ),
             ),
@@ -325,16 +455,39 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
 
   Widget _buildActionButton(String label, Color color, IconData? icon, VoidCallback onPressed) {
     return SizedBox(
-      width: double.infinity, height: 50,
+      width: double.infinity,
+      height: 50,
       child: ElevatedButton(
-        onPressed: onPressed,
-        style: ElevatedButton.styleFrom(backgroundColor: color, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-        child: _isSubmitting ? const CircularProgressIndicator(color: Colors.white) : Row(mainAxisAlignment: MainAxisAlignment.center, children: [if (icon != null) Icon(icon), if (icon != null) const SizedBox(width: 8), Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))]),
+        onPressed: _isSubmitting ? null : onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        child: _isSubmitting
+            ? const CircularProgressIndicator(color: Colors.white)
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) Icon(icon),
+                  if (icon != null) const SizedBox(width: 8),
+                  Text(label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ],
+              ),
       ),
     );
   }
 
   Widget _buildSummaryRow(String label, String value) {
-    return Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text(label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 16)), Text(value, style: const TextStyle(color: Colors.grey, fontSize: 16))]));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 16)),
+          Text(value, style: const TextStyle(color: Colors.grey, fontSize: 16)),
+        ],
+      ),
+    );
   }
 }

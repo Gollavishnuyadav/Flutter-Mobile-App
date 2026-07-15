@@ -9,6 +9,7 @@ class SharePointItem {
   final String designation;
   final String location;
   final String team;
+  final String timeInRole;
   final String editorEmail;
   final Map<String, dynamic> rawFields;
 
@@ -23,6 +24,7 @@ class SharePointItem {
     required this.designation,
     required this.location,
     required this.team,
+    required this.timeInRole,
     required this.editorEmail,
     required this.rawFields,
   });
@@ -57,12 +59,13 @@ class SharePointItem {
       employeeName: _extractValue(fields['Title'] ?? fields['LinkTitle']),
       employeeId: _extractValue(fields['field_1']),
       supervisorName: _extractValue(fields['field_2']),
-      supervisorId: _extractValue(fields['SupervisorID']).isEmpty ? 'FT019505' : _extractValue(fields['SupervisorID']),
+      supervisorId: _extractValue(fields['field_5']).isEmpty ? 'FT019505' : _extractValue(fields['field_5']),
       status: _extractValue(fields['field_3']),
       observationDate: _extractValue(fields['field_4']),
       designation: _extractValue(fields['field_6']),
       location: _extractValue(fields['field_7']),
       team: _extractValue(fields['field_8']),
+      timeInRole: _extractValue(fields['field_9']),
       editorEmail: email,
       rawFields: fields,
     );

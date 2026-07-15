@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../services/auth_service.dart';
 import '../services/graph_service.dart';
 import '../models/sharepoint_item.dart';
@@ -26,6 +27,8 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
   List<SharePointItem> _allUserItems = [];
   List<SharePointItem> _displayItems = [];
   final TextEditingController _searchController = TextEditingController();
+  final _storage = const FlutterSecureStorage();
+  Map<String, bool> _hasDraft = {};
 
   @override
   void initState() {
@@ -71,6 +74,8 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
           _allUserItems = weeklyOpenItems.isNotEmpty ? weeklyOpenItems : fallbackItems;
           _displayItems = _allUserItems;
         });
+        
+        await _checkDrafts();
       }
     } catch (e) {
       debugPrint("Error loading forms available: $e");
@@ -78,6 +83,18 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
       if (mounted) {
         setState(() => _isLoading = false);
       }
+    }
+  }
+
+  Future<void> _checkDrafts() async {
+    Map<String, bool> drafts = {};
+    for (var item in _allUserItems) {
+      final key = 'draft_${item.employeeId}_${item.observationDate.replaceAll(':', '_')}';
+      final val = await _storage.read(key: key);
+      drafts[item.id] = val != null;
+    }
+    if (mounted) {
+      setState(() => _hasDraft = drafts);
     }
   }
 
@@ -168,69 +185,112 @@ class _FormsAvailableScreenState extends State<FormsAvailableScreen> {
             ),
           ),
           Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _displayItems.isEmpty
-                    ? const Center(child: Text("No forms available"))
-                    : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: _displayItems.length,
-                        itemBuilder: (context, index) {
-                          final item = _displayItems[index];
-                          return GestureDetector(
-                            onTap: () async {
-                              // If it's a Checker Lead, go to the detailed form
-                              // Otherwise go to the status update screen
-                              Widget targetScreen;
-                              if (item.designation.toLowerCase().contains('checker')) {
-                                targetScreen = CheckerLeadFormScreen(item: item);
-                              } else {
-                                targetScreen = TaskFormScreen(item: item);
-                              }
+            child: RefreshIndicator(
+              onRefresh: _loadData,
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _displayItems.isEmpty
+                      ? ListView(
+                          children: const [
+                            SizedBox(height: 100),
+                            Center(child: Text("No forms available")),
+                          ],
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: _displayItems.length,
+                          itemBuilder: (context, index) {
+                            final item = _displayItems[index];
+                            final hasDraft = _hasDraft[item.id] ?? false;
+                            
+                            return GestureDetector(
+                              onTap: () async {
+                                Widget targetScreen;
+                                if (item.designation.toLowerCase().contains('checker')) {
+                                  targetScreen = CheckerLeadFormScreen(item: item);
+                                } else {
+                                  targetScreen = TaskFormScreen(item: item);
+                                }
 
-                              final result = await Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (context) => targetScreen),
-                              );
-                              if (result == true) {
-                                _loadData();
-                              }
-                            },
-                            child: Container(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5, offset: const Offset(0, 2))],
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.person, color: Colors.blue, size: 30),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                final result = await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (context) => targetScreen),
+                                );
+                                if (result == true) {
+                                  _loadData();
+                                }
+                              },
+                              child: Container(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5, offset: const Offset(0, 2))],
+                                ),
+                                child: Row(
+                                  children: [
+                                    Stack(
                                       children: [
-                                        Text(item.employeeName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                                        Text(item.employeeId, style: TextStyle(color: Colors.grey[600], fontSize: 14)),
+                                        Container(
+                                          width: 44,
+                                          height: 44,
+                                          decoration: BoxDecoration(
+                                            color: Colors.blue.withOpacity(0.1),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(Icons.person, color: Colors.blue, size: 28),
+                                        ),
+                                        if (hasDraft)
+                                          Positioned(
+                                            right: 0,
+                                            bottom: 0,
+                                            child: Container(
+                                              padding: const EdgeInsets.all(2),
+                                              decoration: BoxDecoration(
+                                                color: Colors.orange[700],
+                                                shape: BoxShape.circle,
+                                                border: Border.all(color: Colors.white, width: 2),
+                                              ),
+                                              child: const Icon(Icons.edit, color: Colors.white, size: 10),
+                                            ),
+                                          ),
                                       ],
                                     ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(color: const Color(0xFF7D52B5), borderRadius: BorderRadius.circular(4)),
-                                    child: Text(
-                                      item.designation,
-                                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(item.employeeName, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                          const SizedBox(height: 2),
+                                          Text(item.employeeId, style: TextStyle(color: Colors.grey[600], fontSize: 13)),
+                                          if (hasDraft)
+                                            Padding(
+                                              padding: const EdgeInsets.only(top: 4.0),
+                                              child: Text(
+                                                'Draft in progress',
+                                                style: TextStyle(color: Colors.orange[700], fontSize: 11, fontWeight: FontWeight.w500),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(color: const Color(0xFF7D52B5), borderRadius: BorderRadius.circular(4)),
+                                      child: Text(
+                                        item.designation,
+                                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
+                            );
+                          },
+                        ),
+            ),
           ),
         ],
       ),

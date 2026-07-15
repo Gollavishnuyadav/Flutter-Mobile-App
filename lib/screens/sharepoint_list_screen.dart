@@ -17,7 +17,7 @@ class _SharePointListScreenState extends State<SharePointListScreen> {
   List<dynamic> processQuestions = [];
   SharePointItem? employee;
   int processCompleted = 0;
-  int processTotal = 5; 
+  int processTotal = 5;
   int processScore = 0;
 
   @override
@@ -35,7 +35,7 @@ class _SharePointListScreenState extends State<SharePointListScreen> {
     itemsFuture.then((items) {
       if (items.isNotEmpty) {
         setState(() {
-          employee = items.first; 
+          employee = items.first;
         });
       }
     });
@@ -46,6 +46,49 @@ class _SharePointListScreenState extends State<SharePointListScreen> {
     final listId = await graphService.getListId(siteId);
     final rawItems = await graphService.fetchListItems(siteId, listId);
     return rawItems.map((e) => SharePointItem.fromJson(e)).toList();
+  }
+
+  Map<String, dynamic> _prepareFields() {
+    // Corrected field mappings based on SharePointItem.fromJson
+    Map<String, dynamic> fields = {
+      "Title": employee?.employeeName ?? "",
+      "field_1": employee?.employeeId ?? "",
+      "field_2": employee?.supervisorName ?? "",
+      "field_5": employee?.supervisorId ?? "",
+      "field_4": employee?.observationDate ?? "",
+      "field_7": employee?.location ?? "", // location is field_7, not field_0
+    };
+
+    // Mapping process questions (assuming these field names are correct for the Submissions list)
+    for (var question in processQuestions) {
+      final id = question['id'];
+      final answer = question['answer'] ?? "";
+      final comments = question['comments'] ?? "";
+
+      switch (id) {
+        case 1:
+          fields["field_10"] = answer;
+          fields["field_11"] = comments;
+          break;
+        case 2:
+          fields["field_12"] = answer;
+          fields["field_13"] = comments;
+          break;
+        case 3:
+          fields["field_14"] = answer;
+          fields["field_15"] = comments;
+          break;
+        case 4:
+          fields["field_16"] = answer;
+          fields["field_17"] = comments;
+          break;
+        case 5:
+          fields["field_18"] = answer;
+          fields["field_19"] = comments;
+          break;
+      }
+    }
+    return fields;
   }
 
   @override
@@ -121,9 +164,42 @@ class _SharePointListScreenState extends State<SharePointListScreen> {
                         width: double.infinity,
                         height: 48,
                         child: ElevatedButton.icon(
-                          onPressed: () {},
+                          onPressed: () async {
+                            try {
+                              final siteId = await graphService.getSiteId();
+                              final listId = await graphService.getListId(siteId);
+                              
+                              if (employee != null && employee!.id.isNotEmpty) {
+                                await graphService.updateListItem(
+                                  siteId: siteId,
+                                  listId: listId,
+                                  itemId: employee!.id,
+                                  fields: _prepareFields(),
+                                );
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text("Draft Saved Successfully")),
+                                  );
+                                }
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text("No active record to save")),
+                                );
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text("Save failed: $e")),
+                                );
+                              }
+                            }
+                          },
                           icon: const Icon(Icons.save_alt),
                           label: const Text('Partially Save Form'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.orange.shade100,
+                            foregroundColor: Colors.orange.shade900,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -141,7 +217,7 @@ class _SharePointListScreenState extends State<SharePointListScreen> {
                                   context,
                                   MaterialPageRoute(builder: (_) => const ProcessListScreen()),
                                 );
-                                if (result != null) {
+                                if (result != null && mounted) {
                                   setState(() {
                                     processCompleted = result["completed"];
                                     processTotal = result["total"];
@@ -190,59 +266,35 @@ class _SharePointListScreenState extends State<SharePointListScreen> {
                         height: 52,
                         child: ElevatedButton(
                           onPressed: () async {
-                            if (processQuestions.isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Please complete Process section first")),
+                            try {
+                              if (processQuestions.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text("Please complete Process section first")),
+                                );
+                                return;
+                              }
+
+                              final siteId = await graphService.getSiteId();
+                              final listId = await graphService.getListId(siteId);
+
+                              await graphService.createFormSubmission(
+                                siteId: siteId,
+                                listId: listId,
+                                fields: _prepareFields(),
                               );
-                              return;
-                            }
 
-                            final siteId = await graphService.getSiteId();
-                            final listId = await graphService.getListId(siteId);
-
-                            Map<String, dynamic> fields = {
-                              "Title": employee?.observationDate ?? "",
-                              "field_2": employee?.employeeName ?? "",
-                              "field_3": employee?.employeeId ?? "",
-                              "field_4": employee?.supervisorName ?? "",
-                              "field_5": employee?.supervisorId ?? "",
-                              "field_0": employee?.location ?? "",
-                            };
-
-                            for (var question in processQuestions) {
-                              switch (question.id) {
-                                case 1:
-                                  fields["field_10"] = question.answer ?? "";
-                                  fields["field_11"] = question.comments ?? "";
-                                  break;
-                                case 2:
-                                  fields["field_12"] = question.answer ?? "";
-                                  fields["field_13"] = question.comments ?? "";
-                                  break;
-                                case 3:
-                                  fields["field_14"] = question.answer ?? "";
-                                  fields["field_15"] = question.comments ?? "";
-                                  break;
-                                case 4:
-                                  fields["field_16"] = question.answer ?? "";
-                                  fields["field_17"] = question.comments ?? "";
-                                  break;
-                                case 5:
-                                  fields["field_18"] = question.answer ?? "";
-                                  fields["field_19"] = question.comments ?? "";
-                                  break;
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text("Form Submitted Successfully")),
+                                );
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text("Submission failed: $e")),
+                                );
                               }
                             }
-
-                            await graphService.createFormSubmission(
-                              siteId: siteId,
-                              listId: listId,
-                              fields: fields,
-                            );
-
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Form Submitted Successfully")),
-                            );
                           },
                           child: const Text('Save to SharePoint'),
                         ),
@@ -331,8 +383,8 @@ Widget _keyValueRow(String label, String value) {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(color: Colors.grey, fontSize: 14)),
-        Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        Text(label, style: const TextStyle(color: Colors.grey)),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
       ],
     ),
   );

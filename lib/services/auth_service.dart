@@ -14,7 +14,13 @@ class AuthService with ChangeNotifier {
   final String _redirectUrl = 'msauth://com.katprotech.digitalcoachingtool/auth';
   final String _tenantId = '4de11101-eb40-4e9a-a9d2-93ea123b50bc';
 
-  String get _issuer => 'https://login.microsoftonline.com/$_tenantId/v2.0';
+  // Helper for service configuration to bypass discovery document issues
+  AuthorizationServiceConfiguration get _serviceConfiguration => AuthorizationServiceConfiguration(
+        authorizationEndpoint: 'https://login.microsoftonline.com/$_tenantId/oauth2/v2.0/authorize',
+        tokenEndpoint: 'https://login.microsoftonline.com/$_tenantId/oauth2/v2.0/token',
+        endSessionEndpoint: 'https://login.microsoftonline.com/$_tenantId/oauth2/v2.0/logout',
+      );
+
   final List<String> _scopes = [
     'openid',
     'profile',
@@ -62,7 +68,12 @@ class AuthService with ChangeNotifier {
     lastErrorMessage = null;
     try {
       final authResult = await _appAuth.authorizeAndExchangeCode(
-        AuthorizationTokenRequest(_clientId, _redirectUrl, issuer: _issuer, scopes: _scopes),
+        AuthorizationTokenRequest(
+          _clientId,
+          _redirectUrl,
+          serviceConfiguration: _serviceConfiguration,
+          scopes: _scopes,
+        ),
       );
       if (authResult != null) {
         await _processAuthResult(authResult);
@@ -100,7 +111,13 @@ class AuthService with ChangeNotifier {
 
   Future<void> _refresh(String refreshToken) async {
     final tokenResult = await _appAuth.token(
-      TokenRequest(_clientId, _redirectUrl, issuer: _issuer, refreshToken: refreshToken, scopes: _scopes),
+      TokenRequest(
+        _clientId,
+        _redirectUrl,
+        serviceConfiguration: _serviceConfiguration,
+        refreshToken: refreshToken,
+        scopes: _scopes,
+      ),
     );
     if (tokenResult != null) {
       await _processAuthResult(tokenResult);

@@ -17,145 +17,145 @@ class _ProcessQuestionScreenState extends State<ProcessQuestionScreen> {
   @override
   void initState() {
     super.initState();
-    // Preload existing answers
     selectedAnswer = widget.question.selectedAnswer;
     commentsController.text = widget.question.comments ?? '';
   }
 
   void saveAnswer() {
-    // field_12: Required validation
-    // Only require selection if options are actually shown (field_15) and available (field_5)
-    if (widget.question.showOptions &&
-        widget.question.options.isNotEmpty &&
-        widget.question.isRequired &&
-        selectedAnswer == null) {
+    // Validation: Require answer if options exist
+    if (widget.question.options.isNotEmpty && widget.question.isRequired && selectedAnswer == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('This question is required. Please select an option.'),
+          content: Text('Please select an answer before saving.'),
           backgroundColor: Colors.red,
         ),
       );
       return;
     }
 
-    // Update the question object directly
     setState(() {
       widget.question.selectedAnswer = selectedAnswer;
       widget.question.comments = commentsController.text;
-      widget.question.isAnswered = true;
+      widget.question.isAnswered = (selectedAnswer != null || commentsController.text.isNotEmpty);
     });
 
-    Navigator.pop(context);
+    Navigator.pop(context, true);
   }
 
   @override
   Widget build(BuildContext context) {
-    // Show comment box if field_6 is true OR if field_5 (options) is empty
-    bool shouldShowComments = widget.question.showComments || widget.question.options.isEmpty;
+    bool isCommentOnly = widget.question.options.isEmpty;
+    bool shouldShowComments = widget.question.showComments || isCommentOnly;
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(
-        title: const Text('Question Details', style: TextStyle(color: Colors.black)),
-        backgroundColor: Colors.white,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.black),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      body: SafeArea(
+        child: Stack(
           children: [
-            Center(
-              child: Image.asset(
-                'assets/Home_Logo.png',
-                height: 100,
-                fit: BoxFit.contain,
+            SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.grey),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                        Image.asset('assets/Home_Logo.png', height: 60),
+                        const SizedBox(width: 40),
+                      ],
+                    ),
+                  ),
+                  
+                  const SizedBox(height: 20),
+                  const Text("Question Details", style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
+                  
+                  const SizedBox(height: 30),
+                  const Text("Question", style: TextStyle(color: Colors.grey, fontSize: 13, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.question.questionText,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87, height: 1.3),
+                  ),
+
+                  // 🔹 DESCRIPTION (field_4)
+                  if (widget.question.description.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: Colors.blueGrey[50], borderRadius: BorderRadius.circular(8)),
+                      child: Text(
+                        widget.question.description,
+                        style: TextStyle(fontSize: 14, color: Colors.blueGrey[800], height: 1.4, fontStyle: FontStyle.italic),
+                      ),
+                    ),
+                  ],
+                  
+                  const SizedBox(height: 20),
+                  const Divider(),
+                  const SizedBox(height: 20),
+                  
+                  if (!isCommentOnly) ...[
+                    const Text("Answer", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 16),
+                    ...widget.question.options.map((option) => _buildSelectionItem(option)).toList(),
+                  ],
+
+                  if (shouldShowComments) ...[
+                    const SizedBox(height: 24),
+                    Text(
+                      isCommentOnly ? "Details" : "Comments", 
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: commentsController,
+                      maxLines: isCommentOnly ? 5 : 3,
+                      decoration: InputDecoration(
+                        hintText: isCommentOnly ? 'Enter text here...' : 'Add any additional notes...',
+                        filled: true,
+                        fillColor: const Color(0xFFF5F5F5),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 120),
+                ],
               ),
             ),
-            const SizedBox(height: 24),
             
-            // Question Text
-            Text(
-              widget.question.questionText,
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            
-            // Required Indicator (field_12)
-            if (widget.question.isRequired)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: Text(
-                  "* Required",
-                  style: TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w500),
-                ),
-              ),
-
-            const SizedBox(height: 12),
-            
-            // Description
-            if (widget.question.description.isNotEmpty)
-              Text(
-                widget.question.description,
-                style: TextStyle(color: Colors.grey[600], fontSize: 15),
-              ),
-            
-            const SizedBox(height: 30),
-
-            // Option selection (field_15 + dynamic options from field_5)
-            if (widget.question.showOptions && widget.question.options.isNotEmpty) ...[
-              const Text("Observation:", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 8),
-              ...widget.question.options.map((option) => _buildOptionTile(option)).toList(),
-              const SizedBox(height: 20),
-            ],
-
-            // Comment Box (field_6 or fallback if field_5 is empty)
-            if (shouldShowComments) ...[
-              const Text("Comments:", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 8),
-              TextField(
-                controller: commentsController,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  hintText: 'Enter your comments here...',
-                  filled: true,
-                  fillColor: Colors.grey[100],
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(15.0),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
+            // Bottom Save Button
+            Positioned(
+              bottom: 25, left: 20, right: 20,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 56,
+                      child: ElevatedButton(
+                        onPressed: saveAnswer,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFFF8A80),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                        ),
+                        child: const Text('Save Answer', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
                   ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(15.0),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
+                  const SizedBox(width: 12),
+                  FloatingActionButton(
+                    backgroundColor: Colors.indigo[400],
+                    child: const Icon(Icons.home, color: Colors.white),
+                    onPressed: () => Navigator.of(context).popUntil((route) => route.isFirst),
                   ),
-                ),
-              ),
-            ],
-            
-            const SizedBox(height: 40),
-            
-            // Save Button
-            SizedBox(
-              width: double.infinity,
-              height: 55,
-              child: ElevatedButton(
-                onPressed: saveAnswer,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFC00000),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(30),
-                  ),
-                  elevation: 2,
-                ),
-                child: const Text(
-                  'Save Answer',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
+                ],
               ),
             ),
           ],
@@ -164,37 +164,26 @@ class _ProcessQuestionScreenState extends State<ProcessQuestionScreen> {
     );
   }
 
-  Widget _buildOptionTile(String value) {
+  Widget _buildSelectionItem(String value) {
     bool isSelected = selectedAnswer == value;
     return GestureDetector(
       onTap: () => setState(() => selectedAnswer = value),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFC00000).withOpacity(0.1) : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? const Color(0xFFC00000) : Colors.grey[300]!,
-            width: 2,
-          ),
+          color: isSelected ? Colors.green.withOpacity(0.05) : const Color(0xFFF5F5F5),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: isSelected ? Colors.green : Colors.transparent, width: 2),
         ),
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
+            Text(value, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
             Icon(
               isSelected ? Icons.check_circle : Icons.circle_outlined,
-              color: isSelected ? const Color(0xFFC00000) : Colors.grey,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                value,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  color: isSelected ? const Color(0xFFC00000) : Colors.black87,
-                ),
-              ),
+              color: isSelected ? Colors.green : Colors.grey[300],
+              size: 28,
             ),
           ],
         ),

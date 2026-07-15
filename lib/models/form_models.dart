@@ -4,14 +4,11 @@ class IdUtils {
   static String normalize(dynamic value) {
     if (value == null) return "";
     if (value is Map) {
-      // Handle SharePoint Lookup fields
       final val = value['LookupValue'] ?? value['LookupId'] ?? value['value'] ?? value['id'];
       if (val != null) return normalize(val);
     }
     String s = value.toString().trim();
     if (s.isEmpty) return "";
-
-    // Normalize numeric strings (e.g. "1.0" -> "1") to ensure string comparison works
     if (s.contains('.')) {
       try {
         double? d = double.tryParse(s);
@@ -43,26 +40,35 @@ class FormSection {
     required this.iconChange,
   });
 
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'formId': formId,
+    'sectionName': sectionName,
+    'sectionId': sectionId,
+    'scoreStatus': scoreStatus,
+    'colorStatus': colorStatus,
+    'iconChange': iconChange,
+  };
+
   factory FormSection.fromJson(Map<String, dynamic> json) {
-    final fields = json['fields'] ?? {};
-    
-    List<dynamic> parseJsonList(String? jsonStr) {
-      if (jsonStr == null || jsonStr.isEmpty) return [];
+    final fields = json['fields'] ?? json;
+    List<dynamic> parseJsonList(dynamic data) {
+      if (data == null) return [];
+      if (data is List) return data;
       try {
-        return jsonDecode(jsonStr);
+        return jsonDecode(data.toString());
       } catch (e) {
         return [];
       }
     }
-
     return FormSection(
       id: json['id']?.toString() ?? '',
-      formId: IdUtils.normalize(fields['FormID']),
-      sectionName: fields['SectionName']?.toString() ?? '',
-      sectionId: IdUtils.normalize(fields['SectionID']),
-      scoreStatus: parseJsonList(fields['ScoreStatusNew'] ?? fields['ScoreStatus']),
-      colorStatus: parseJsonList(fields['ColorStatus']),
-      iconChange: parseJsonList(fields['IconChange']),
+      formId: IdUtils.normalize(fields['FormID'] ?? json['formId']),
+      sectionName: (fields['SectionName'] ?? json['sectionName'])?.toString() ?? '',
+      sectionId: IdUtils.normalize(fields['SectionID'] ?? json['sectionId']),
+      scoreStatus: parseJsonList(fields['ScoreStatusNew'] ?? fields['ScoreStatus'] ?? json['scoreStatus']),
+      colorStatus: parseJsonList(fields['ColorStatus'] ?? json['colorStatus']),
+      iconChange: parseJsonList(fields['IconChange'] ?? json['iconChange']),
     );
   }
 
@@ -82,9 +88,7 @@ class FormSection {
   String getColorKey(int totalNoCount) {
     String countStr = totalNoCount.toString();
     for (var item in colorStatus) {
-      if (item is Map && item.containsKey(countStr)) {
-        return item[countStr].toString();
-      }
+      if (item is Map && item.containsKey(countStr)) return item[countStr].toString();
     }
     return 'positive';
   }
@@ -97,13 +101,12 @@ class TemplateQuestion {
   final String questionText;
   final String description;
   final List<String> options;
-  final bool isRequired; // field_12
-  final bool showComments; // field_6
-  final bool showOptions; // field_15
-  final String internalColumnYesNo; // field_7
-  final String internalColumnComments; // field_8
+  final bool isRequired;
+  final bool showComments;
+  final String internalColumnYesNo;
+  final String internalColumnComments;
+  final String answerToScore;
 
-  // State for the form
   String? selectedAnswer;
   String? comments;
   bool isAnswered = false;
@@ -117,48 +120,97 @@ class TemplateQuestion {
     required this.options,
     required this.isRequired,
     required this.showComments,
-    required this.showOptions,
     required this.internalColumnYesNo,
     required this.internalColumnComments,
+    required this.answerToScore,
   });
 
+  bool get isCommentOnly => options.isEmpty;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'formId': formId,
+    'sectionId': sectionId,
+    'questionText': questionText,
+    'description': description,
+    'options': options,
+    'isRequired': isRequired,
+    'showComments': showComments,
+    'internalColumnYesNo': internalColumnYesNo,
+    'internalColumnComments': internalColumnComments,
+    'answerToScore': answerToScore,
+  };
+
+  static bool _toBool(dynamic value) {
+    if (value == null) return false;
+    if (value is bool) return value;
+    if (value is num) return value == 1;
+    if (value is Map) {
+      value = value['Value'] ?? value['value'] ?? value['LookupValue'] ?? value;
+    }
+    String s = value.toString().toLowerCase().trim();
+    return s == 'true' || s == 'yes' || s == '1' || s == 'checked';
+  }
+
   factory TemplateQuestion.fromJson(Map<String, dynamic> json) {
-    final fields = json['fields'] ?? {};
+    final fields = json['fields'] ?? json;
     
-    List<String> parseOptions(String? jsonStr) {
-      if (jsonStr == null || jsonStr.trim().isEmpty) return [];
+    List<String> parseOptions(dynamic data) {
+      if (data == null) return [];
+      if (data is List) return data.map((e) => e.toString()).toList();
       try {
-        final dynamic decoded = jsonDecode(jsonStr.trim());
+        dynamic decoded = jsonDecode(data.toString());
         if (decoded is List) {
-          return decoded.map((e) => (e['name'] ?? e['name '] ?? '').toString().trim()).where((e) => e.isNotEmpty).toList();
+          return decoded.map((e) {
+            if (e is Map) return (e['name'] ?? e['Label'] ?? '').toString();
+            return e.toString();
+          }).toList();
         }
-        return [];
-      } catch (e) {
-        return [];
-      }
+      } catch (_) {}
+      return [];
     }
 
-    bool parseBool(dynamic value, {bool defaultValue = false}) {
-      if (value == null) return defaultValue;
-      if (value is bool) return value;
-      final str = value.toString().toLowerCase().trim();
-      if (str == 'true' || str == '1' || str == 'yes') return true;
-      if (str == 'false' || str == '0' || str == 'no') return false;
-      return defaultValue;
+    String parseAnswerToScore(dynamic data) {
+      if (data == null) return "No";
+      String s = data.toString();
+      if (s.contains('"')) {
+        try {
+          dynamic decoded = jsonDecode(s);
+          if (decoded is List && decoded.isNotEmpty && decoded[0] is Map) {
+            return decoded[0].keys.first;
+          }
+        } catch (_) {}
+      }
+      return s;
     }
 
     return TemplateQuestion(
       id: json['id']?.toString() ?? '',
-      formId: IdUtils.normalize(fields['field_1']),
-      sectionId: IdUtils.normalize(fields['field_2']),
-      questionText: fields['field_3']?.toString() ?? '',
-      description: fields['field_4']?.toString() ?? '',
-      options: parseOptions(fields['field_5']),
-      isRequired: parseBool(fields['field_12']),
-      showComments: parseBool(fields['field_6']),
-      showOptions: parseBool(fields['field_15'], defaultValue: true),
-      internalColumnYesNo: fields['field_7']?.toString() ?? '',
-      internalColumnComments: fields['field_8']?.toString() ?? '',
+      formId: IdUtils.normalize(fields['field_1'] ?? json['formId']),
+      sectionId: IdUtils.normalize(fields['field_2'] ?? json['sectionId']),
+      questionText: (fields['field_3'] ?? json['questionText'])?.toString() ?? '',
+      description: (fields['field_4'] ?? json['description'])?.toString() ?? '',
+      options: parseOptions(fields['field_5'] ?? json['options']),
+      showComments: _toBool(fields['field_6']) || json['showComments'] == true,
+      internalColumnYesNo: (fields['field_7'] ?? json['internalColumnYesNo'])?.toString() ?? '',
+      internalColumnComments: (fields['field_8'] ?? json['internalColumnComments'])?.toString() ?? '',
+      answerToScore: parseAnswerToScore(fields['field_9'] ?? json['answerToScore']),
+      isRequired: _toBool(fields['field_12']) || json['isRequired'] == true,
     );
+  }
+
+  Map<String, dynamic> toDraftMap() {
+    return {
+      'id': id,
+      'answer': selectedAnswer,
+      'comments': comments,
+      'isAnswered': isAnswered,
+    };
+  }
+
+  void loadFromDraft(Map<String, dynamic> draft) {
+    selectedAnswer = draft['answer'];
+    comments = draft['comments'];
+    isAnswered = draft['isAnswered'] ?? false;
   }
 }
