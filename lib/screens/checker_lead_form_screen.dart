@@ -313,7 +313,7 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
                       child: Text("No sections found", style: TextStyle(color: Colors.black54)),
                     )),
 
-                  ..._sections.map((section) => _buildSectionTile(section)).toList(),
+                  ..._sections.asMap().entries.map((entry) => _buildSectionTile(entry.value, entry.key)).toList(),
 
                   const SizedBox(height: 40),
                   const Text('EMPLOYEE DECLARATION', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, fontSize: 14)),
@@ -334,7 +334,7 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
     );
   }
 
-  Widget _buildSectionTile(FormSection section) {
+  Widget _buildSectionTile(FormSection section, int index) {
     final sectionQuestions = _allQuestions.where((q) => q.sectionId == section.sectionId).toList();
     final answeredCount = sectionQuestions.where((q) => q.isAnswered).length;
     final isComplete = sectionQuestions.isNotEmpty && sectionQuestions.every((q) => q.isAnswered);
@@ -354,8 +354,9 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
             context,
             MaterialPageRoute(
               builder: (context) => SectionQuestionListScreen(
-                section: section,
-                questions: sectionQuestions,
+                allSections: _sections,
+                initialSectionIndex: index,
+                allQuestions: _allQuestions,
                 onStateChanged: () {
                   _persistDraft();
                   setState(() {});

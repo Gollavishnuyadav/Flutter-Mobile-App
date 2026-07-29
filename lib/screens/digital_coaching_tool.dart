@@ -7,6 +7,7 @@ import '../models/sharepoint_item.dart';
 import '../utils/date_utils.dart';
 import 'forms_available_screen.dart';
 import 'forms_status_detail_screen.dart';
+import 'on_demand_form_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -198,6 +199,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 title: "On Demand Form",
                 subtitle: "Generate adhoc form",
                 trailing: "",
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const OnDemandFormScreen(),
+                    ),
+                  );
+                },
               ),
             ],
           ],

@@ -27,7 +27,8 @@ class AuthService with ChangeNotifier {
     'email',
     'offline_access',
     'User.Read',
-    'Sites.Read.All'
+    'Sites.Read.All',
+    'Sites.ReadWrite.All'
   ];
 
   bool _isLoggedIn = false;
