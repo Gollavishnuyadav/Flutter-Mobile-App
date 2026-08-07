@@ -12,9 +12,7 @@ class GraphService {
   static const String formSectionsListId = '85559e81-1187-4291-96a9-18f4bb2ad5c7';
   static const String formTemplateListId = '8ff009c9-f55d-4af2-841b-5258e11e08ff';
   
-  // List for On Demand Employee Information
   static const String employeeListId = '51af1dea-4d57-43e4-b622-3f5590d95996';
-  // Target List for On Demand Form Submissions
   static const String onDemandTargetListId = '257f25bd-f2a0-43c5-8657-ed69e9766011';
 
   GraphService(this.accessToken);
@@ -48,12 +46,18 @@ class GraphService {
   Future<String> getSiteId() async => siteId;
   Future<String> getListId(String siteId) async => listId;
 
-  Future<List<dynamic>> fetchListItems(String sId, String lId) async {
+  Future<List<dynamic>> fetchListItems(String sId, String lId, {String? filter}) async {
     List<dynamic> allItems = [];
-    String? nextUrl = 'https://graph.microsoft.com/v1.0/sites/$sId/lists/$lId/items?expand=fields';
+    String url = 'https://graph.microsoft.com/v1.0/sites/$sId/lists/$lId/items?expand=fields';
+    if (filter != null) {
+      url += '&$filter';
+    }
+
+    String? nextUrl = url;
 
     while (nextUrl != null) {
-      final response = await http.get(Uri.parse(nextUrl), headers: _headers);
+      final response = await http.get(Uri.parse(nextUrl), headers: _headers)
+          .timeout(const Duration(seconds: 30));
       _handleError(response, context: 'Fetching items from $lId');
       final data = jsonDecode(response.body);
       if (data['value'] != null) {
@@ -74,11 +78,14 @@ class GraphService {
     final url = Uri.parse('https://graph.microsoft.com/v1.0/sites/$siteId/lists/$listId/items');
     final body = jsonEncode({"fields": fields});
     
+    debugPrint('Submitting to List: $listId');
+    debugPrint('Payload: $body');
+
     final response = await http.post(
       url,
       headers: _headers,
       body: body,
-    );
+    ).timeout(const Duration(seconds: 30));
     
     _handleError(response, context: 'Form Submission ($listId)');
   }
@@ -94,7 +101,7 @@ class GraphService {
       url,
       headers: _headers,
       body: jsonEncode(fields),
-    );
+    ).timeout(const Duration(seconds: 30));
     _handleError(response, context: 'Updating list item $itemId');
   }
 }

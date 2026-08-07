@@ -106,6 +106,7 @@ class TemplateQuestion {
   final String internalColumnYesNo;
   final String internalColumnComments;
   final String answerToScore;
+  final Map<String, int> scoringWeights;
 
   String? selectedAnswer;
   String? comments;
@@ -123,6 +124,7 @@ class TemplateQuestion {
     required this.internalColumnYesNo,
     required this.internalColumnComments,
     required this.answerToScore,
+    required this.scoringWeights,
   });
 
   bool get isCommentOnly => options.isEmpty;
@@ -139,6 +141,7 @@ class TemplateQuestion {
     'internalColumnYesNo': internalColumnYesNo,
     'internalColumnComments': internalColumnComments,
     'answerToScore': answerToScore,
+    'scoringWeights': scoringWeights,
   };
 
   static bool _toBool(dynamic value) {
@@ -170,6 +173,18 @@ class TemplateQuestion {
       return [];
     }
 
+    Map<String, int> parseWeights(dynamic data) {
+      if (data == null) return {};
+      try {
+        dynamic decoded = data is String ? jsonDecode(data) : data;
+        if (decoded is List && decoded.isNotEmpty && decoded[0] is Map) {
+          Map<String, dynamic> first = decoded[0];
+          return first.map((key, value) => MapEntry(key, int.tryParse(value.toString()) ?? 0));
+        }
+      } catch (_) {}
+      return {};
+    }
+
     String parseAnswerToScore(dynamic data) {
       if (data == null) return "No";
       String s = data.toString();
@@ -195,6 +210,7 @@ class TemplateQuestion {
       internalColumnYesNo: (fields['field_7'] ?? json['internalColumnYesNo'])?.toString() ?? '',
       internalColumnComments: (fields['field_8'] ?? json['internalColumnComments'])?.toString() ?? '',
       answerToScore: parseAnswerToScore(fields['field_9'] ?? json['answerToScore']),
+      scoringWeights: parseWeights(fields['field_9'] ?? json['scoringWeights']),
       isRequired: _toBool(fields['field_12']) || json['isRequired'] == true,
     );
   }

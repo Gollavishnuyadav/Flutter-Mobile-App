@@ -173,8 +173,8 @@ class _SectionQuestionListScreenState extends State<SectionQuestionListScreen> {
   Widget _buildStatItem(IconData icon, String label, int count, Color color) {
     return Expanded(
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(10),
@@ -186,9 +186,16 @@ class _SectionQuestionListScreenState extends State<SectionQuestionListScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, color: color, size: 16),
-                const SizedBox(width: 4),
-                Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
+                Icon(icon, color: color, size: 14),
+                const SizedBox(width: 2),
+                Expanded(
+                  child: Text(
+                    label, 
+                    style: const TextStyle(fontSize: 9, color: Colors.grey, fontWeight: FontWeight.bold), 
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 2),
@@ -348,8 +355,8 @@ class _SectionQuestionListScreenState extends State<SectionQuestionListScreen> {
         if (widget.onStateChanged != null) widget.onStateChanged!();
       },
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        padding: const EdgeInsets.symmetric(vertical: 16),
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 2),
         decoration: BoxDecoration(
           color: isSelected ? color.withOpacity(0.1) : Colors.white,
           borderRadius: BorderRadius.circular(8),
@@ -360,13 +367,19 @@ class _SectionQuestionListScreenState extends State<SectionQuestionListScreen> {
           children: [
             Icon(isSelected ? icon : Icons.circle_outlined, 
                  color: isSelected ? color : color.withOpacity(0.5), 
-                 size: 20),
-            const SizedBox(width: 8),
-            Text(
-              option,
-              style: TextStyle(
-                color: isSelected ? color : Colors.black87,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                 size: 16),
+            const SizedBox(width: 2),
+            Expanded(
+              child: Text(
+                option,
+                style: TextStyle(
+                  color: isSelected ? color : Colors.black87,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  fontSize: 12,
+                ),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
+                textAlign: TextAlign.center,
               ),
             ),
           ],

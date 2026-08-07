@@ -23,6 +23,7 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
       internalColumnYesNo: 'field_12',
       internalColumnComments: 'field_13',
       answerToScore: 'No',
+      scoringWeights: {'No': 1},
     ),
     TemplateQuestion(
       id: '2',
@@ -36,6 +37,7 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
       internalColumnYesNo: 'field_14',
       internalColumnComments: 'field_15',
       answerToScore: 'No',
+      scoringWeights: {'No': 1},
     ),
     TemplateQuestion(
       id: '3',
@@ -49,6 +51,7 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
       internalColumnYesNo: 'field_16',
       internalColumnComments: 'field_17',
       answerToScore: 'No',
+      scoringWeights: {'No': 1},
     ),
     TemplateQuestion(
       id: '4',
@@ -62,6 +65,7 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
       internalColumnYesNo: 'field_18',
       internalColumnComments: 'field_19',
       answerToScore: 'No',
+      scoringWeights: {'No': 1},
     ),
     TemplateQuestion(
       id: '5',
@@ -75,11 +79,14 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
       internalColumnYesNo: 'field_20',
       internalColumnComments: 'field_21',
       answerToScore: 'No',
+      scoringWeights: {'No': 1},
     ),
   ];
 
   int get completedCount => questions.where((q) => q.isAnswered).length;
-  int get totalScore => questions.where((q) => q.selectedAnswer == 'No').length;
+  
+  // 🔹 Calculate total score based on weights from field_9
+  int get totalScore => questions.fold(0, (sum, q) => sum + (q.scoringWeights[q.selectedAnswer] ?? 0));
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +123,7 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
                   elevation: 2,
-                  shadowColor: Colors.black.withOpacity(0.05),
+                  shadowColor: Colors.black.withValues(alpha: 0.05),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
@@ -182,7 +189,7 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
               color: Colors.white,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
+                  color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 10,
                   offset: const Offset(0, -5),
                 )
@@ -200,7 +207,7 @@ class _ProcessListScreenState extends State<ProcessListScreen> {
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       Text(
-                        "No Count: $totalScore",
+                        "Section Score: $totalScore",
                         style: TextStyle(
                           color: totalScore > 0 ? Colors.red : Colors.green,
                           fontWeight: FontWeight.bold,

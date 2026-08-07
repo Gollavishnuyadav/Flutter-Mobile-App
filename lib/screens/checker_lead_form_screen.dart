@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:convert';
+import 'package:intl/intl.dart';
 import '../models/sharepoint_item.dart';
 import '../models/form_models.dart';
 import '../services/auth_service.dart';
@@ -136,7 +137,15 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
   }
 
   Map<String, dynamic> _buildPayload() {
-    String obsDate = widget.item.observationDate.replaceAll('_', ':');
+    // 🔹 Standardizing date format for SharePoint (YYYY-MM-DD)
+    String obsDateString = widget.item.observationDate.replaceAll('_', ':');
+    try {
+      DateTime dt = DateTime.parse(obsDateString);
+      obsDateString = DateFormat('yyyy-MM-dd').format(dt);
+    } catch (_) {
+       // Fallback to today if parsing fails
+       obsDateString = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    }
     
     String? clean(dynamic val) {
       if (val == null) return null;
@@ -145,24 +154,81 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
     }
 
     Map<String, dynamic> fields = {
-      "Title": clean(widget.item.employeeName) ?? "New Submission", 
-      "field_3": clean(widget.item.employeeId),
-      "field_4": clean(widget.item.employeeName),
+      "Title": clean(widget.item.employeeName), 
+      "field_1": clean(widget.item.employeeId),
+      "field_2": clean(widget.item.supervisorName),
+      "field_3": "Accept", 
+      "field_4": clean(obsDateString),
       "field_5": clean(widget.item.supervisorId),
-      "field_6": clean(widget.item.supervisorName),
-      "field_2": clean(obsDate),
-      "field_8": clean(_selectedLocation ?? widget.item.location),
+      "field_6": clean(widget.item.designation),
+      "field_7": clean(_selectedLocation ?? widget.item.location),
+      "field_8": clean(widget.item.team),
       "field_9": clean(_selectedTimeInRole),
     };
 
+    // 🔹 Calculate numeric scores for Safety and Process sections
+    debugPrint("--- Submission Score Calculation Start ---");
+    for (var section in _sections) {
+      // 🔹 Enhanced Matching Logic: Check sectionId, SharePoint ID, and Section Name
+      final sectionQuestions = _allQuestions.where((q) {
+        final qSid = q.sectionId.toString().trim();
+        final sSid = section.sectionId.toString().trim();
+        final sId = section.id.toString().trim();
+        final sName = section.sectionName.trim().toLowerCase();
+        
+        bool isMatch = qSid == sSid || qSid == sId || (qSid.isNotEmpty && sName.contains(qSid.toLowerCase()));
+        return isMatch;
+      }).toList();
+      
+      int sectionScore = 0;
+      for (var q in sectionQuestions) {
+        if (q.isAnswered && q.selectedAnswer != null) {
+          String answer = q.selectedAnswer!.trim();
+          
+          // 1. Try to get weight from scoringWeights map (field_9)
+          int weight = q.scoringWeights[answer] ?? 0;
+          if (weight == 0) {
+             for (var entry in q.scoringWeights.entries) {
+               if (entry.key.toLowerCase().trim() == answer.toLowerCase()) {
+                 weight = entry.value;
+                 break;
+               }
+             }
+          }
+
+          // 2. Fallback: If no weights defined in JSON, add 1 point if it matches answerToScore
+          if (weight == 0 && answer.toLowerCase() == q.answerToScore.toLowerCase().trim()) {
+            weight = 1;
+          }
+          
+          sectionScore += weight;
+        }
+      }
+
+      String lowerName = section.sectionName.toLowerCase();
+      // 🔹 Sending scores as STRINGS to prevent 500 errors on text columns
+      if (lowerName.contains('safety')) {
+        fields['field_10'] = sectionScore.toString(); 
+      } else if (lowerName.contains('process')) {
+        fields['ProcessScore'] = sectionScore.toString(); 
+      }
+      
+      debugPrint("Section Summary: '${section.sectionName}' (Questions: ${sectionQuestions.length}) -> Score: $sectionScore");
+    }
+
+    // 🔹 Add all individual question answers to payload
     for (var q in _allQuestions) {
       if (q.isAnswered) {
-        if (q.internalColumnYesNo.isNotEmpty) {
-          String? val = clean(q.selectedAnswer ?? (q.isCommentOnly ? q.comments : null));
-          if (val != null) {
-             fields[q.internalColumnYesNo] = val;
-          }
+        dynamic val = clean(q.selectedAnswer ?? (q.isCommentOnly ? q.comments : null));
+        if (val != null) {
+           // Handle field_22 as boolean if needed, otherwise string
+           if (q.internalColumnYesNo == 'field_22') {
+              fields[q.internalColumnYesNo] = val.toString().toLowerCase() == 'yes';
+           } else if (q.internalColumnYesNo.isNotEmpty) {
+              fields[q.internalColumnYesNo] = val.toString();
+           }
         }
+        
         if (q.internalColumnComments.isNotEmpty) {
           String? commentVal = clean(q.comments);
           if (commentVal != null) {
@@ -191,7 +257,7 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
     final payload = _buildPayload();
     final targetListId = _targetListId ?? GraphService.listId;
     
-    debugPrint('--- Submitting Payload with field_x keys ---');
+    debugPrint('--- Submitting Ad-hoc Submission ---');
     debugPrint('Target List: $targetListId');
     debugPrint('Payload: ${jsonEncode(payload)}');
 
@@ -335,7 +401,13 @@ class _CheckerLeadFormScreenState extends State<CheckerLeadFormScreen> {
   }
 
   Widget _buildSectionTile(FormSection section, int index) {
-    final sectionQuestions = _allQuestions.where((q) => q.sectionId == section.sectionId).toList();
+    final sectionQuestions = _allQuestions.where((q) {
+      final qSid = q.sectionId.toString().trim();
+      final sSid = section.sectionId.toString().trim();
+      final sId = section.id.toString().trim();
+      return qSid == sSid || qSid == sId || (qSid.isNotEmpty && section.sectionName.contains(qSid));
+    }).toList();
+    
     final answeredCount = sectionQuestions.where((q) => q.isAnswered).length;
     final isComplete = sectionQuestions.isNotEmpty && sectionQuestions.every((q) => q.isAnswered);
     final hasRequired = sectionQuestions.any((q) => q.isRequired);

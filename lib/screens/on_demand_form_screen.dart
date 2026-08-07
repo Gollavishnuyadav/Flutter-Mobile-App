@@ -42,7 +42,7 @@ class _OnDemandFormScreenState extends State<OnDemandFormScreen> {
   };
 
   String? _selectedFormType;
-  String _idType = 'FL ID'; // UI Toggle state
+  String _idType = 'FL ID';
 
   List<Employee> _allEmployees = [];
   List<String> _flIds = [];
@@ -66,7 +66,6 @@ class _OnDemandFormScreenState extends State<OnDemandFormScreen> {
       final authService = Provider.of<AuthService>(context, listen: false);
       final graphService = GraphService(authService.accessToken!);
 
-      // Fetch employee information from the specified SharePoint List
       final rawItems = await graphService.fetchListItems(
         GraphService.siteId,
         GraphService.employeeListId,
@@ -74,7 +73,6 @@ class _OnDemandFormScreenState extends State<OnDemandFormScreen> {
 
       _allEmployees = rawItems.map((e) => Employee.fromJson(e)).toList();
 
-      // Extract unique FL IDs, remove empty strings, and sort them alphabetically
       final ids = _allEmployees
           .map((e) => e.flid)
           .where((id) => id.isNotEmpty)
@@ -103,7 +101,6 @@ class _OnDemandFormScreenState extends State<OnDemandFormScreen> {
     setState(() {
       _selectedFLID = val;
       if (val != null) {
-        // Automatically find the employee and populate fields
         _selectedEmployee = _allEmployees.firstWhere(
           (e) => e.flid == val,
           orElse: () => Employee(flid: '', name: '', email: ''),
@@ -127,14 +124,24 @@ class _OnDemandFormScreenState extends State<OnDemandFormScreen> {
       final authService = Provider.of<AuthService>(context, listen: false);
       final graphService = GraphService(authService.accessToken!);
 
-      // Mapping request body exactly as required
+      // Observation date format - Using standard ISO string for Graph API
+      final String formattedDate = _selectedDate.toIso8601String();
+
+      // Mapping fields with correct data types to prevent 500 errors
       final payload = {
-        "Title": _selectedEmployee!.name,             // Employee Name
-        "field_6": _selectedFormType,                  // Selected Form Type
-        "field_1": _selectedFLID,                      // Selected FL ID
-        "field_3": "Accept",                           // Accept status
-        "FormID": _formTypeToId[_selectedFormType],    // Mapped Form ID
-        "field_2": authService.userName ?? "Unknown", // Supervisor Name (displayName from Entra ID)
+        "Title": _selectedEmployee!.name,               // Employee Name
+        "field_1": _selectedFLID,                        // Selected FL ID
+        "field_2": authService.userName ?? "Unknown",   // Supervisor Name (displayName)
+        "field_3": "Accept",                             // field_3 = Accept
+        "field_4": formattedDate,                        // field_4 = Observation Date
+        "field_6": _selectedFormType,                    // field_6 = Selected Form Type
+        "field_7": "Palm Beach Distribution Center - 3C22", // field_7 = Location
+        "field_8": "Palm Beach Distribution Center - 3C22", // field_8 = Organization unit data
+        "field_13": _selectedEmployee!.email,            // field_13 = Employee Email
+        "field_14": authService.userEmail ?? "",         // field_14 = Supervisor Email
+        "field_22": true,                                // field_22 = true (Boolean for Yes/No)
+        "FormID": _formTypeToId[_selectedFormType],      // FormID = Selected Form ID (1-10)
+        "Partial_Saved_Status": "1",                     // Partial_Saved_Status = "1" (String for Text field)
       };
 
       await graphService.createFormSubmission(
@@ -150,9 +157,10 @@ class _OnDemandFormScreenState extends State<OnDemandFormScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
+      debugPrint("Submission Error: $e");
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error adding record: $e"), backgroundColor: Colors.red),
+          SnackBar(content: Text("Submission failed: $e"), backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -163,7 +171,6 @@ class _OnDemandFormScreenState extends State<OnDemandFormScreen> {
   @override
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context);
-    // Supervisor information is retrieved from currently logged in user (Microsoft Entra ID)
     final supervisorName = authService.userName ?? "Loading...";
     final supervisorEmail = authService.userEmail ?? "Loading...";
 
